@@ -328,6 +328,10 @@ static OSStatus hotKeyHandler(EventHandlerCallRef nextHandler, EventRef theEvent
 
     [menu addItem:[NSMenuItem separatorItem]];
 
+    NSMenuItem *about = [[NSMenuItem alloc] initWithTitle:@"Built by Douglas Baker (douglasbaker.net)" action:@selector(onOpenAuthorSite:) keyEquivalent:@""];
+    about.target = self;
+    [menu addItem:about];
+
     NSMenuItem *restart = [[NSMenuItem alloc] initWithTitle:@"Restart Skygate" action:@selector(onRestart:) keyEquivalent:@"r"];
     restart.target = self;
     [menu addItem:restart];
@@ -680,6 +684,12 @@ static OSStatus hotKeyHandler(EventHandlerCallRef nextHandler, EventRef theEvent
     p.lifetimeAutoStops = 0;
     p.lifetimeEstimatedSavedSeconds = 0;
     [self refreshLiveReadouts];
+}
+
+- (void)onOpenAuthorSite:(id)sender {
+    (void)sender;
+    NSURL *url = [NSURL URLWithString:@"https://douglasbaker.net"];
+    if (url) [NSWorkspace.sharedWorkspace openURL:url];
 }
 
 - (void)onRestart:(id)sender {

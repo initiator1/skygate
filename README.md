@@ -5,55 +5,73 @@
 <h1 align="center">Skygate</h1>
 
 <p align="center">
-  <strong>A lightweight, zero-cost local voice gate &amp; auto-stopper for OpenAI Skydive on macOS.</strong>
+  <strong>Stop paying for silence in OpenAI Skydive.</strong><br/>
+  A free, native macOS menu-bar app that wakes Skydive the instant you speak — without cutting off your first words — and automatically stops it the moment your task is done.
+</p>
+
+<p align="center">
+  <a href="https://github.com/initiator1/skygate/releases/latest"><strong>Download Signed &amp; Notarized DMG (macOS)</strong></a> ·
+  <a href="#how-it-works-plain-english">How It Works</a> ·
+  <a href="#quick-start">Quick Start</a> ·
+  <a href="https://douglasbaker.net">Built by Douglas Baker</a>
 </p>
 
 > **Unofficial Utility:** Skygate is an independent, open-source macOS utility and is **not affiliated with, endorsed by, or sponsored by OpenAI**. "OpenAI", "ChatGPT", and "Skydive" are trademarks of their respective owners and are used solely to describe compatibility.
 
-> **Quiet, Private Environments Recommended &amp; No Liability:** Skygate uses local voice-activity detection (VAD) rather than a wake word, so it **works best in quiet, private, single-user rooms** (background TV, noisy cafes, or shared offices will cause false wakes — and anyone within earshot of your microphone could wake Skydive on an unlocked Mac). Because every microphone and room has a different noise floor, use **Voice Wake Sensitivity → Tune &amp; Auto-Calibrate…** (a 4-second live dBFS calibrator) to dial Skygate in for your exact setup, and pause Skygate (`⌃⌥⇧G`) or lock your Mac whenever you step away. Provided **"AS IS"** under the [MIT License](LICENSE) with no warranty or liability for actions performed on your machine.
-
-OpenAI’s **Skydive** streams live 30 FPS desktop video and live microphone audio continuously while active — meaning silent background listening counts directly against your shared ChatGPT Pro / Business usage allowance (and burns workspace credits by the second).
-
-**Skygate** sits quietly in your macOS menu bar at **$0 usage cost**, listens locally in RAM for your voice, wakes Skydive the moment you start speaking, replays your first words so nothing gets clipped during Skydive’s ~1.5s startup, and automatically clicks **Stop Skydive** a few seconds after Skydive finishes your task.
-
-```
-[🟢 Skygate Armed ($0)]
-        │  Local speech-band VAD detects your voice (~160ms)
-        ▼
-[🎙️ Waking Skydive]  ──▶ Rewinds 450ms in RAM ring buffer (Zero-Clip Pre-Roll)
-        │  Skydive mic stream connects (~1.2–1.6s)
-        ▼
-[🔵 Live / ⚙️ Working] ──▶ Replays buffered first words, catches up cleanly to live audio
-        │  Skydive finishes task (or idle safety timeout fires)
-        ▼
-[⏳ Stop 3s]          ──▶ Speak to cancel & keep going; stay quiet to auto-stop
-        │
-        ▼
-[🟢 Skygate Armed ($0)] (Skydive back in standby, 0 FPS, mic released)
-```
+> **Recommended for Quiet, Private Rooms Only &amp; No Liability:** Skygate wakes Skydive when it hears speech in your room (it does not require a wake word yet), so it **works best in quiet, private, single-user environments**. In a shared office or noisy space, background chatter could trigger Skydive — and anyone within earshot of your microphone could speak commands to your unlocked Mac. Pause Skygate (`⌃⌥⇧G`) or lock your Mac whenever you step away. Provided **"AS IS"** under the [MIT License](LICENSE) with no warranty or liability for actions performed on your machine.
 
 ---
 
-## Key Features
+## Why Skygate Exists
 
-* **Works out of the box with any Mac microphone** — MacBook built-in mic, AirPods / Bluetooth headsets (with automatic sample-rate conversion), USB microphones, and multi-channel audio interfaces (caps 4ch interfaces like Focusrite Scarlett 2i2 to ch 1–2 so loopback channels are never captured).
-* **Optional Zero-Clip Pre-Roll (with `BlackHole 2ch`)** — Automatically detects if `BlackHole 2ch` is installed and buffers up to 6 seconds of audio strictly in RAM, replaying from 450ms *before* voice onset and crossfade-skipping silence gaps so Skydive hears syllable #1 despite its ~1.5s warm-up time. Without BlackHole, Skygate still runs full local voice-wake + auto-stop in Direct Mode.
-* **Action-Aware Auto-Stop + Stuck-Session Safety Net** — Watches Skydive’s task-completion events, spoken audio output, and live Accessibility state so it auto-stops cleanly after your task finishes (default `3.5s` grace window, cancelable simply by speaking again) *and* catches stuck `"Working"` sessions automatically (`8s` idle fallback).
-* **Live dBFS Calibration & Custom Sensitivity Sliders** — Because built-in MacBook mics, AirPods, and studio XLR interfaces have wildly different noise floors, Skygate includes a native **Live dBFS Meter + 4-second Auto-Calibrate** panel (`Voice Wake Sensitivity → Tune & Auto-Calibrate…`) with customizable minimum trigger level (`-65` to `-20 dBFS`) and noise-floor margin (`+6` to `+24 dB`).
-* **Universal Call & Dictation Coexistence Guard** — Automatically suppresses waking whenever **any other app** (Zoom, FaceTime, Discord, Slack, Meet, LipTyper, Superwhisper, Wispr Flow, etc.) is actively using your microphone, plus an optional hold-to-suppress key (e.g., Right Option for push-to-talk dictation).
-* **Global Pause Hotkey (`⌃⌥⇧G`)** — Instantly pause or resume Skygate from any app, closing local mic capture completely.
-* **Native & Lightweight** — Pure Objective-C / CoreAudio / PortAudio macOS menu-bar app (~200 KB binary, <1% CPU, zero Electron/Python runtime).
+OpenAI’s **Skydive** streams live 30 FPS video of your screen and live audio from your microphone the entire time it’s active. Even when you aren’t talking — while you’re reading, thinking, or scrolling — **that silent listening time counts against your shared ChatGPT Pro / Business usage allowance** (and burns workspace credits by the second).
+
+Without Skygate, you either burn through hours of quota in silence, or you have to remember to manually click **Speak** and **Stop** after every single request.
+
+**Skygate acts like a motion-sensor light switch for Skydive:** it runs locally on your Mac at **$0 usage cost**, turns Skydive on automatically the moment you start talking, and turns it right back off a few seconds after your request finishes.
+
+---
+
+## How It Works (Plain English)
+
+1. **Zero-cost local listening:** While idle, Skygate listens to your microphone locally inside your Mac’s memory using a tiny speech-frequency detector. Nothing is sent over the internet, nothing is recorded to disk, and Skydive stays completely stopped at **0 FPS / $0 usage**.
+2. **Instant wake + "time-machine" audio buffer (optional with BlackHole):** Normally, Skydive takes ~1.5 seconds to wake up and start listening — which would clip the first words of your sentence. When you install the free [BlackHole 2ch](https://existential.audio/blackhole/) virtual audio driver, Skygate keeps a rolling 6-second loop strictly in RAM (like a dashcam loop that constantly overwrites itself). The millisecond Skydive finishes waking up, Skygate hands it the start of your sentence from 450ms *before* you began speaking, then smoothly catches up to live audio during your first brief pause.
+3. **Automatic stop when done:** Skygate watches Skydive’s real-time task state on your Mac. Once Skydive finishes carrying out your request (or finishes speaking back to you), Skygate counts down a short grace window (default **3.5 seconds** — just keep talking if you have a follow-up!) and then clicks Skydive’s **Stop Skydive** button cleanly, dropping usage right back to zero. It also includes an automatic safety timeout if Skydive ever gets stuck in `"Working"`.
+
+```
+[Skygate Armed ($0)]
+        │  Local voice detector hears you start speaking (~160ms)
+        ▼
+[Waking Skydive]      ──▶ Rewinds 450ms in RAM loop so your first words aren't clipped
+        │  Skydive connects (~1.2–1.6s)
+        ▼
+[Live / Working]      ──▶ Replays buffered first words, catches up cleanly to live audio
+        │  Skydive finishes your task (or idle safety timeout fires)
+        ▼
+[Stop in 3s…]         ──▶ Speak to keep going; stay quiet to auto-stop
+        │
+        ▼
+[Skygate Armed ($0)]  (Skydive back in standby, 0 FPS, mic restored)
+```
 
 ---
 
 ## Quick Start
 
-### 1. Install Skygate
+### 1. Download & Install
 
-**Option A — Prebuilt App (Recommended):**
-Download `Skygate-0.1.0.dmg` from [GitHub Releases](https://github.com/initiator1/skygate/releases), drag **Skygate** to **Applications**, and open it.
+**Option A — Tell Your AI Agent (Fastest):**
+Paste this into Codex, Claude Code, Cursor, or any Mac coding agent:
 
-**Option B — Build from Source** *(requires Xcode Command Line Tools + Homebrew)*:
+```text
+Install Skygate from https://github.com/initiator1/skygate (including optional BlackHole 2ch for zero-clip pre-roll), launch it, and walk me through granting Microphone + Accessibility permissions and running the 4-second Auto-Calibrate.
+```
+
+**Option B — Prebuilt App (Apple-Notarized DMG):**
+1. Download **`Skygate-0.1.0.dmg`** from [GitHub Releases](https://github.com/initiator1/skygate/releases/latest).
+2. Drag **Skygate** into **Applications** and open it.
+
+**Option C — Build from Source** *(requires Xcode Command Line Tools + Homebrew)*:
 
 ```zsh
 brew install portaudio
@@ -62,30 +80,45 @@ cd skygate
 ./scripts/install.sh
 ```
 
-*(Optional — for **Zero-Clip Pre-Roll** so your first words are never cut off during Skydive's startup:)*
+*(Optional, strongly recommended for **Zero-Clip Pre-Roll** so your first syllables are never cut off during Skydive's startup:)*
 
 ```zsh
 brew install blackhole-2ch
 ```
 
-*(Then reboot or restart CoreAudio once so macOS sees `BlackHole 2ch`. Skygate detects it automatically — leave your normal mic selected in macOS Sound Settings.)*
+*(Reboot or restart CoreAudio once after installing BlackHole. Skygate detects it automatically — keep your regular microphone selected in macOS Sound Settings.)*
 
 ### 2. Grant Two macOS Permissions
 
-1. **Microphone** — macOS prompts on first launch so Skygate can run local voice-activity detection in RAM.
-2. **Accessibility** — Click **Skygate** in your menu bar → **`⚠️ Grant Accessibility Permission…`** so Skygate can press Skydive’s **`Speak to Skydive`** and **`Stop Skydive`** buttons cleanly without sending stray keystrokes to your active apps. *(Restart Skygate once after toggling Accessibility on.)*
+1. **Microphone** — Click **Allow** when macOS prompts on first launch so Skygate can detect your voice locally in RAM.
+2. **Accessibility** — Click **Skygate** in your menu bar → **`⚠️ Grant Accessibility Permission…`**, toggle **Skygate** ON in System Settings, then click **Restart Skygate** in the menu bar. This lets Skygate click **Speak to Skydive** and **Stop Skydive** cleanly without sending stray keys to your other apps.
 
-### 3. Just Talk
+### 3. Run the 4-Second Auto-Calibrate *(Strongly Recommended!)*
 
-Leave Skydive in standby (or hidden — configure your **Skydive Launch Hotkey** in Skygate’s menu if you changed it from OpenAI’s default `Ctrl + Space`). Start speaking normally in a quiet room, watch Skydive execute your command, and watch Skygate drop it right back to `$0` standby a few seconds later.
+Every microphone and room has a completely different background noise level (a MacBook built-in mic, AirPods, and a studio XLR mic can differ by 30+ dB).
+
+1. Click **Skygate** in your menu bar → **Voice Wake Sensitivity → Tune & Auto-Calibrate (Live Meter)…**
+2. Click **`Auto-Calibrate (4s)`**: stay quiet for 2 seconds while it measures your room, then speak a normal phrase for 2 seconds.
+3. Done! Skygate automatically sets the exact trigger threshold for your mic and room (and you can fine-tune the sliders anytime while watching the live meter).
 
 ---
 
-## Privacy & Safety Boundaries
+## Key Features
 
-* **100% local, zero network, zero disk audio:** Skygate makes no network connections and never writes audio to disk. The rolling 6-second pre-roll buffer lives strictly in RAM and is overwritten continuously.
-* **No patching, no auth access, no limit bypassing:** Skygate never inspects OpenAI credentials, API traffic, or screen content. It only reads macOS ScreenCaptureKit / Skydive timing state and clicks the exact same **Speak to Skydive** / **Stop Skydive** buttons you click manually. If OpenAI displays a 50% usage confirmation prompt, Skygate safely backs off and leaves it to you.
-* **Crash-safe mic restoration:** If you use BlackHole 2ch pre-roll, Skygate saves your original mic’s CoreAudio UID before switching and restores it on stop, sleep, quit, `SIGTERM`, or crash recovery.
+* **Works with any Mac microphone** — MacBook built-in mic, AirPods / Bluetooth headsets (with automatic sample-rate conversion), USB mics, and multi-channel audio interfaces (automatically caps 4-channel interfaces like Focusrite Scarlett 2i2 to inputs 1–2 so loopback channels are never captured).
+* **4-Second Auto-Calibrator & Live dBFS Meter** — Automatically tunes wake sensitivity to your exact microphone and room, plus manual minimum-level (`-65` to `-20 dBFS`) and room-noise margin (`+6` to `+24 dB`) sliders.
+* **Zero-Clip Pre-Roll (Automatic with `BlackHole 2ch`)** — Replays from 450ms before speech onset and smoothly crossfade-skips silence gaps to catch up to live audio. Works in Direct Mode with zero extra drivers if BlackHole isn’t installed.
+* **Universal Call & Dictation Guard** — Automatically pauses waking whenever **any other app** (Zoom, FaceTime, Discord, Slack, Meet, Teams, LipTyper, Superwhisper, Wispr Flow, etc.) is actively using your microphone, plus a configurable hold-to-suppress key (Right Option by default).
+* **Global Pause Hotkey (`⌃⌥⇧G`) & Launch at Login** — Instantly pause/resume from any app (closing local mic capture completely), and optionally start Skygate automatically at login.
+* **Native & Tiny** — Pure Objective-C / CoreAudio / PortAudio binary (<1% CPU, zero Electron, zero Python runtime).
+
+---
+
+## Privacy & Technical Boundaries
+
+* **100% local, zero network, zero disk audio:** Skygate makes zero network connections, collects zero telemetry, and never saves audio to disk. The rolling 6-second pre-roll buffer exists strictly in RAM.
+* **No patching, no auth access, no limit bypassing:** Skygate never reads OpenAI credentials, API traffic, or screen contents. It only watches macOS ScreenCaptureKit / Skydive timing events and clicks the exact same **Speak to Skydive** / **Stop Skydive** controls you click by hand. If OpenAI displays a 50% usage confirmation prompt, Skygate backs off safely and leaves it to you.
+* **Crash-safe mic restoration:** When using BlackHole 2ch pre-roll, Skygate saves your original microphone’s CoreAudio UID before switching and restores it on stop, sleep, quit, `SIGTERM`, or crash recovery.
 
 ---
 
@@ -104,13 +137,17 @@ Leave Skydive in standby (or hidden — configure your **Skydive Launch Hotkey**
 
 ## Troubleshooting
 
-* **Accessibility looks ON in System Settings, but Skygate still shows a warning:** After updating or rebuilding with ad-hoc signing, macOS TCC can keep a stale entry. Click **`⚠️ Grant Accessibility Permission…` → `Reset Stale Entry & Re-Prompt`** (or select **Skygate** in System Settings → Privacy & Security → Accessibility, click **`−`** to remove it, re-add it, and click **Restart Skygate**).
-* **Permissions reset after rebuilding from source:** Sign with a local Apple Development or Developer ID certificate (`CODESIGN_IDENTITY="Apple Development: Your Name" ./scripts/install.sh`) so macOS preserves Accessibility & Microphone trust across builds.
-* **False wakes in a noisy room:** Switch **Voice Wake Sensitivity** to **Strict (`+18 dB / -38 dBFS`)** or toggle **Suppress Wake During System Audio**.
-* **Mic too quiet to wake:** Switch **Voice Wake Sensitivity** to **Quiet Room (`+10 dB / -52 dBFS`)** and check the live dBFS / room-floor readout in the menu.
-* **Skydive UI changed after an OpenAI update:** Click **Advanced & Diagnostics → Dump Skydive UI Tree (AX)** and file an issue with the output.
+* **Accessibility looks ON in System Settings, but Skygate still shows a warning:** After updating or rebuilding with ad-hoc signing, macOS TCC can keep a stale entry. Click **`⚠️ Grant Accessibility Permission…` → `Reset Stale Entry & Re-Prompt`**, re-enable **Skygate**, and click **Restart Skygate**.
+* **Too sensitive or not sensitive enough:** Open **Voice Wake Sensitivity → Tune & Auto-Calibrate (Live Meter)…** and run the 4-second Auto-Calibrator.
+* **Permissions reset after rebuilding from source:** Sign with a local Apple Development or Developer ID certificate (`CODESIGN_IDENTITY="Apple Development: Your Name" ./scripts/install.sh`) so macOS preserves trust across rebuilds.
+* **Skydive UI changed after an OpenAI update:** Click **Advanced & Diagnostics → Dump Skydive UI Tree (AX)** and open a GitHub issue with the output.
 
 ---
+
+## About the Author
+
+Built by **Douglas Baker** — building practical AI tools, native macOS utilities, and agentic workflows.
+More projects & AI work at **[douglasbaker.net](https://douglasbaker.net)**.
 
 ## License
 
