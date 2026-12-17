@@ -49,4 +49,10 @@ typedef NS_ENUM(NSInteger, SGOutputMode) {
 - (BOOL)isSkydivePlayingOutputForPid:(pid_t)skydivePid;
 - (void)restoreInputIfMarked;
 
+// Read-only RAM ring buffer access for on-device WakeWordEngine
+- (double)inputSampleRate;
+- (uint64_t)currentWriteFrame;
+- (uint64_t)lastSpeechOnsetFrame;
+- (NSUInteger)copyMonoFramesFrom:(uint64_t)startFrame maxFrames:(NSUInteger)maxFrames intoBuffer:(float *)dst;
+
 @end

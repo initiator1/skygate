@@ -34,8 +34,9 @@ xcrun clang -O2 -fobjc-arc -Wall -Werror \
   -framework CoreServices \
   -framework Carbon \
   -framework ServiceManagement \
+  -framework Speech \
   -I"$PA/include" \
-  src/Preferences.m src/AudioEngine.m src/SkydiveController.m src/CalibrationPanel.m src/main.m \
+  src/Preferences.m src/AudioEngine.m src/WakeWordEngine.m src/SkydiveController.m src/CalibrationPanel.m src/main.m \
   "$PA/lib/libportaudio.a" \
   -o "$APP/Contents/MacOS/Skygate"
 

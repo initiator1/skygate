@@ -12,7 +12,13 @@ typedef NS_ENUM(NSInteger, SGSkydiveHotkeyPreset) {
     SGSkydiveHotkeyCtrlSpace      = 0, // Control + Space (OpenAI default)
     SGSkydiveHotkeyCtrlOptSpace   = 1, // Control + Option + Space
     SGSkydiveHotkeyOptSpace       = 2, // Option + Space
-    SGSkydiveHotkeyCmdShiftSpace  = 3  // Command + Shift + Space
+    SGSkydiveHotkeyCmdShiftSpace  = 3, // Command + Shift + Space
+    SGSkydiveHotkeyCustom         = 4  // User-recorded arbitrary key combo
+};
+
+typedef NS_ENUM(NSInteger, SGWakeMode) {
+    SGWakeModeAnySpeech = 0, // Quiet-room VAD (instant, zero speech-recognition CPU)
+    SGWakeModeWakeWord  = 1  // On-device Apple SFSpeechRecognizer wake phrase gate
 };
 
 typedef NS_ENUM(NSInteger, SGSuppressKeyMode) {
@@ -38,6 +44,11 @@ typedef NS_ENUM(NSInteger, SGSuppressKeyMode) {
 @property (nonatomic, assign) BOOL suppressWhenSystemAudioActive;
 @property (nonatomic, assign) SGSuppressKeyMode suppressKeyMode;
 @property (nonatomic, assign) SGSkydiveHotkeyPreset skydiveHotkeyPreset;
+@property (nonatomic, assign) NSInteger customHotkeyKeyCode;
+@property (nonatomic, assign) uint64_t customHotkeyFlags;
+@property (nonatomic, copy) NSString *customHotkeyLabel;
+@property (nonatomic, assign) SGWakeMode wakeMode;
+@property (nonatomic, copy) NSString *wakeWordPhrase;
 @property (nonatomic, assign) BOOL allowEscFallback;
 @property (nonatomic, assign) BOOL audioChimesEnabled;
 @property (nonatomic, assign) BOOL compactMenuBar;

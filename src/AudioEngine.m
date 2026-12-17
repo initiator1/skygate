@@ -915,4 +915,37 @@ static BOOL caSelectDefaultInput(AudioDeviceID dev) {
     return NO;
 }
 
+#pragma mark - Ring Buffer Reader (for On-Device WakeWordEngine)
+
+- (double)inputSampleRate {
+    return _state->inputSampleRate > 0 ? _state->inputSampleRate : (double)kOutputSampleRate;
+}
+
+- (uint64_t)currentWriteFrame {
+    return atomic_load_explicit(&_state->writeFrame, memory_order_acquire);
+}
+
+- (uint64_t)lastSpeechOnsetFrame {
+    return atomic_load_explicit(&_state->speechOnsetFrame, memory_order_acquire);
+}
+
+- (NSUInteger)copyMonoFramesFrom:(uint64_t)startFrame maxFrames:(NSUInteger)maxFrames intoBuffer:(float *)dst {
+    if (!dst || maxFrames == 0) return 0;
+    uint64_t w = atomic_load_explicit(&_state->writeFrame, memory_order_acquire);
+    if (w <= startFrame) return 0;
+    uint64_t avail = w - startFrame;
+    if (avail > (uint64_t)(kRingMaxFrames - 2400)) {
+        startFrame = w - (uint64_t)(kRingMaxFrames - 2400);
+        avail = w - startFrame;
+    }
+    NSUInteger toCopy = (avail < (uint64_t)maxFrames) ? (NSUInteger)avail : maxFrames;
+    for (NSUInteger i = 0; i < toCopy; i++) {
+        size_t pos = (size_t)((startFrame + i) % kRingMaxFrames) * kOutputChannels;
+        float l = _state->ring[pos];
+        float r = _state->ring[pos + 1];
+        dst[i] = (fabsf(l) >= fabsf(r)) ? l : r;
+    }
+    return toCopy;
+}
+
 @end

@@ -15,14 +15,16 @@
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
-    <string>0.1.0</string>
+    <string>0.2.0</string>
     <key>CFBundleVersion</key>
-    <string>1</string>
+    <string>2</string>
     <key>LSMinimumSystemVersion</key>
     <string>14.0</string>
     <key>LSUIElement</key>
     <true/>
     <key>NSMicrophoneUsageDescription</key>
     <string>Skygate monitors your microphone locally in RAM to wake OpenAI Skydive when you speak and buffer pre-roll audio. No audio is ever saved to disk or sent over the network.</string>
+    <key>NSSpeechRecognitionUsageDescription</key>
+    <string>Optional: Skygate uses Apple's on-device Speech Recognition solely to detect your chosen wake word locally in RAM before waking OpenAI Skydive.</string>
 </dict>
 </plist>

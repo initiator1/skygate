@@ -11,6 +11,7 @@ static NSTimeInterval sgNow(void) {
 
 @interface SGSkydiveController () {
     SGAudioEngine *_audio;
+    SGWakeWordEngine *_wakeWord;
     NSTask *_logTask;
     NSTimer *_tickTimer;
     SGState _state;
@@ -44,12 +45,15 @@ static NSTimeInterval sgNow(void) {
     if (self) {
         _audio = [[SGAudioEngine alloc] init];
         _audio.delegate = self;
+        _wakeWord = [[SGWakeWordEngine alloc] init];
+        _wakeWord.delegate = self;
         _state = SGStatePaused;
     }
     return self;
 }
 
 - (SGAudioEngine *)audioEngine { return _audio; }
+- (SGWakeWordEngine *)wakeWordEngine { return _wakeWord; }
 - (SGState)state { return _state; }
 
 - (BOOL)isAccessibilityTrusted { return AXIsProcessTrusted(); }
@@ -116,6 +120,7 @@ static NSTimeInterval sgNow(void) {
 - (void)shutdown {
     [_tickTimer invalidate];
     _tickTimer = nil;
+    [_wakeWord cancel];
     if (_logTask.running) [_logTask terminate];
     _logTask = nil;
     [_audio releaseBlackHoleRoute];
@@ -124,6 +129,7 @@ static NSTimeInterval sgNow(void) {
 
 - (void)setPaused:(BOOL)paused {
     if (paused) {
+        [_wakeWord cancel];
         [_audio releaseBlackHoleRoute];
         [_audio stopLocalCapture];
         _activeMicStreamKey = nil;
@@ -421,8 +427,34 @@ static NSTimeInterval sgNow(void) {
     if (_state != SGStateIdleArmed) return;
     if (sgNow() - _lastStopSentAt < 1.2) return;
 
+    SGPreferences *prefs = [SGPreferences shared];
+    if (prefs.wakeMode == SGWakeModeWakeWord) {
+        if (_wakeWord.isChecking) return;
+        [self logMsg:[NSString stringWithFormat:@"Speech onset -> checking on-device wake word '%@'...", prefs.wakeWordPhrase]];
+        [_wakeWord beginCheckWithAudioEngine:_audio wakePhrase:prefs.wakeWordPhrase];
+        return;
+    }
+
     [self logMsg:@"Speech onset detected -> waking Skydive"];
     [self wakeSkydiveForVoice];
+}
+
+#pragma mark - SGWakeWordEngineDelegate
+
+- (void)wakeWordEngineDidMatchTranscript:(NSString *)transcript {
+    if (_state != SGStateIdleArmed) return;
+    [self logMsg:[NSString stringWithFormat:@"Wake word matched (\"%@\") -> waking Skydive with pre-roll!", transcript]];
+    [self wakeSkydiveForVoice];
+}
+
+- (void)wakeWordEngineDidRejectWithTranscript:(NSString *)transcript {
+    if (transcript.length > 0) {
+        [self logMsg:[NSString stringWithFormat:@"Ignored non-wake speech (\"%@\") -> staying at $0 Idle", transcript]];
+    }
+}
+
+- (void)wakeWordEngineDidLog:(NSString *)message {
+    [self logMsg:message];
 }
 
 - (void)audioEngineDidUpdateSpeechActive:(BOOL)active {

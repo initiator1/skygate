@@ -18,7 +18,7 @@
 
 > **Unofficial Utility:** Skygate is an independent, open-source macOS utility and is **not affiliated with, endorsed by, or sponsored by OpenAI**. "OpenAI", "ChatGPT", and "Skydive" are trademarks of their respective owners and are used solely to describe compatibility.
 
-> **Recommended for Quiet, Private Rooms Only &amp; No Liability:** Skygate wakes Skydive when it hears speech in your room (it does not require a wake word yet), so it **works best in quiet, private, single-user environments**. In a shared office or noisy space, background chatter could trigger Skydive — and anyone within earshot of your microphone could speak commands to your unlocked Mac. Pause Skygate (`⌃⌥⇧G`) or lock your Mac whenever you step away. Provided **"AS IS"** under the [MIT License](LICENSE) with no warranty or liability for actions performed on your machine.
+> **Privacy &amp; No Liability:** In default **Any Speech** mode, Skygate wakes Skydive whenever it hears speech in your room — **use Any Speech mode in quiet, private, single-user environments only** (or switch to **Wake Mode → Wake Word Only (`"Skydive"`)** for shared or noisier rooms!). Always pause Skygate (`⌃⌥⇧G`) or lock your Mac when stepping away. Provided **"AS IS"** under the [MIT License](LICENSE) with no warranty or liability for actions performed on your machine.
 
 ---
 
@@ -74,7 +74,7 @@ brew install --cask initiator1/tap/skygate
 ```
 
 **Option C — Direct DMG Download:**
-1. Download **`Skygate-0.1.0.dmg`** from [GitHub Releases](https://github.com/initiator1/skygate/releases/latest).
+1. Download **`Skygate-0.2.0.dmg`** from [GitHub Releases](https://github.com/initiator1/skygate/releases/latest).
 2. Drag **Skygate** into **Applications** and open it.
 
 **Option D — Build from Source** *(requires Xcode Command Line Tools + Homebrew)*:
@@ -111,6 +111,8 @@ Every microphone and room has a completely different background noise level (a M
 
 ## Key Features
 
+* **Two Wake Modes: Quiet-Room VAD or Local On-Device Wake Word (`v0.2`)** — Choose instant **Any Speech** wake in private quiet rooms, or enable **Wake Word Only** (*`"Skydive"`*, *`"Hey Skydive"`*, *`"Computer"`*, or any custom phrase) powered by Apple’s 100% on-device `SFSpeechRecognizer` (zero external model downloads, 0% speech CPU during silence, feeds straight into the same 6-second pre-roll ring buffer).
+* **Custom Skydive Hotkey Recorder** — Pick a preset (`Ctrl + Space`, `Ctrl + Option + Space`, etc.) or click **Record Custom Hotkey…** to bind any arbitrary modifier + key combo if OpenAI or your Mac setup uses a custom shortcut.
 * **Works with any Mac microphone** — MacBook built-in mic, AirPods / Bluetooth headsets (with automatic sample-rate conversion), USB mics, and multi-channel audio interfaces (automatically caps 4-channel interfaces like Focusrite Scarlett 2i2 to inputs 1–2 so loopback channels are never captured).
 * **4-Second Auto-Calibrator & Live dBFS Meter** — Automatically tunes wake sensitivity to your exact microphone and room, plus manual minimum-level (`-65` to `-20 dBFS`) and room-noise margin (`+6` to `+24 dB`) sliders.
 * **Zero-Clip Pre-Roll (Automatic with `BlackHole 2ch`)** — Replays from 450ms before speech onset and smoothly crossfade-skips silence gaps to catch up to live audio. Works in Direct Mode with zero extra drivers if BlackHole isn’t installed.

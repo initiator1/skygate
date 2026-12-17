@@ -12,6 +12,11 @@ static NSString *const kPrefSuppressOtherMic      = @"suppressWhenOtherMicActive
 static NSString *const kPrefSuppressSystemAudio   = @"suppressWhenSystemAudioActive";
 static NSString *const kPrefSuppressKeyMode       = @"suppressKeyMode";
 static NSString *const kPrefSkydiveHotkeyPreset   = @"skydiveHotkeyPreset";
+static NSString *const kPrefCustomHotkeyKeyCode   = @"customHotkeyKeyCode";
+static NSString *const kPrefCustomHotkeyFlags     = @"customHotkeyFlags";
+static NSString *const kPrefCustomHotkeyLabel     = @"customHotkeyLabel";
+static NSString *const kPrefWakeMode              = @"wakeMode";
+static NSString *const kPrefWakeWordPhrase        = @"wakeWordPhrase";
 static NSString *const kPrefAllowEscFallback      = @"allowEscFallback";
 static NSString *const kPrefAudioChimesEnabled    = @"audioChimesEnabled";
 static NSString *const kPrefCompactMenuBar        = @"compactMenuBar";
@@ -47,6 +52,11 @@ static NSString *const kPrefLifetimeSavedSec      = @"lifetimeEstimatedSavedSeco
             kPrefSuppressSystemAudio: @NO,
             kPrefSuppressKeyMode: @(SGSuppressKeyRightOption),
             kPrefSkydiveHotkeyPreset: @(SGSkydiveHotkeyCtrlSpace),
+            kPrefCustomHotkeyKeyCode: @(49),
+            kPrefCustomHotkeyFlags: @((uint64_t)(kCGEventFlagMaskControl | kCGEventFlagMaskAlternate)),
+            kPrefCustomHotkeyLabel: @"Ctrl + Option + Space",
+            kPrefWakeMode: @(SGWakeModeAnySpeech),
+            kPrefWakeWordPhrase: @"Skydive",
             kPrefAllowEscFallback: @YES,
             kPrefAudioChimesEnabled: @NO,
             kPrefCompactMenuBar: @NO,
@@ -137,6 +147,27 @@ static NSString *const kPrefLifetimeSavedSec      = @"lifetimeEstimatedSavedSeco
 - (SGSkydiveHotkeyPreset)skydiveHotkeyPreset { return (SGSkydiveHotkeyPreset)[self.ud integerForKey:kPrefSkydiveHotkeyPreset]; }
 - (void)setSkydiveHotkeyPreset:(SGSkydiveHotkeyPreset)v { [self.ud setInteger:v forKey:kPrefSkydiveHotkeyPreset]; }
 
+- (NSInteger)customHotkeyKeyCode { return [self.ud integerForKey:kPrefCustomHotkeyKeyCode]; }
+- (void)setCustomHotkeyKeyCode:(NSInteger)v { [self.ud setInteger:v forKey:kPrefCustomHotkeyKeyCode]; }
+
+- (uint64_t)customHotkeyFlags { return (uint64_t)[[self.ud objectForKey:kPrefCustomHotkeyFlags] unsignedLongLongValue]; }
+- (void)setCustomHotkeyFlags:(uint64_t)v { [self.ud setObject:@(v) forKey:kPrefCustomHotkeyFlags]; }
+
+- (NSString *)customHotkeyLabel { return [self.ud stringForKey:kPrefCustomHotkeyLabel] ?: @"Custom"; }
+- (void)setCustomHotkeyLabel:(NSString *)v { [self.ud setObject:(v ?: @"Custom") forKey:kPrefCustomHotkeyLabel]; }
+
+- (SGWakeMode)wakeMode { return (SGWakeMode)[self.ud integerForKey:kPrefWakeMode]; }
+- (void)setWakeMode:(SGWakeMode)v { [self.ud setInteger:v forKey:kPrefWakeMode]; }
+
+- (NSString *)wakeWordPhrase {
+    NSString *s = [[self.ud stringForKey:kPrefWakeWordPhrase] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    return s.length ? s : @"Skydive";
+}
+- (void)setWakeWordPhrase:(NSString *)v {
+    NSString *trimmed = [(v ?: @"") stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    [self.ud setObject:(trimmed.length ? trimmed : @"Skydive") forKey:kPrefWakeWordPhrase];
+}
+
 - (BOOL)allowEscFallback { return [self.ud boolForKey:kPrefAllowEscFallback]; }
 - (void)setAllowEscFallback:(BOOL)v { [self.ud setBool:v forKey:kPrefAllowEscFallback]; }
 
@@ -159,7 +190,10 @@ static NSString *const kPrefLifetimeSavedSec      = @"lifetimeEstimatedSavedSeco
 - (void)setLifetimeEstimatedSavedSeconds:(double)v { [self.ud setDouble:v forKey:kPrefLifetimeSavedSec]; }
 
 - (CGKeyCode)skydiveHotkeyKeyCode {
-    return 49; // Space bar across all presets
+    if (self.skydiveHotkeyPreset == SGSkydiveHotkeyCustom) {
+        return (CGKeyCode)self.customHotkeyKeyCode;
+    }
+    return 49; // Space bar across built-in presets
 }
 
 - (CGEventFlags)skydiveHotkeyFlags {
@@ -168,6 +202,7 @@ static NSString *const kPrefLifetimeSavedSec      = @"lifetimeEstimatedSavedSeco
         case SGSkydiveHotkeyCtrlOptSpace:  return kCGEventFlagMaskControl | kCGEventFlagMaskAlternate;
         case SGSkydiveHotkeyOptSpace:      return kCGEventFlagMaskAlternate;
         case SGSkydiveHotkeyCmdShiftSpace: return kCGEventFlagMaskCommand | kCGEventFlagMaskShift;
+        case SGSkydiveHotkeyCustom:        return (CGEventFlags)self.customHotkeyFlags;
     }
     return kCGEventFlagMaskControl;
 }
@@ -178,6 +213,7 @@ static NSString *const kPrefLifetimeSavedSec      = @"lifetimeEstimatedSavedSeco
         case SGSkydiveHotkeyCtrlOptSpace:  return @"Ctrl + Option + Space";
         case SGSkydiveHotkeyOptSpace:      return @"Option + Space";
         case SGSkydiveHotkeyCmdShiftSpace: return @"Cmd + Shift + Space";
+        case SGSkydiveHotkeyCustom:        return self.customHotkeyLabel;
     }
     return @"Ctrl + Space";
 }

@@ -27,7 +27,11 @@ static NSString *formatDuration(double sec) {
 @property (nonatomic, strong) NSMenuItem *pauseItem;
 
 @property (nonatomic, strong) NSMenu *micMenu;
+@property (nonatomic, strong) NSMenu *wakeModeMenu;
 @property (nonatomic, strong) NSMenu *hotkeyMenu;
+@property (nonatomic, strong) NSMenuItem *customHotkeyItem;
+@property (nonatomic, strong) NSMenuItem *wakeWordModeItem;
+@property (nonatomic, strong) NSMenuItem *anySpeechModeItem;
 @property (nonatomic, strong) NSMenu *graceMenu;
 @property (nonatomic, strong) NSMenu *idleMenu;
 @property (nonatomic, strong) NSMenu *sensMenu;
@@ -78,7 +82,7 @@ static OSStatus hotKeyHandler(EventHandlerCallRef nextHandler, EventRef theEvent
 
     [self setupStatusItem];
     [self registerGlobalPauseHotkey];
-    [self appendLog:@"Skygate v0.1.0 launched"];
+    [self appendLog:@"Skygate v0.2.0 launched"];
 
     __weak typeof(self) weakSelf = self;
     [NSWorkspace.sharedWorkspace.notificationCenter addObserverForName:NSWorkspaceWillSleepNotification
@@ -176,6 +180,35 @@ static OSStatus hotKeyHandler(EventHandlerCallRef nextHandler, EventRef theEvent
     [menu addItem:[NSMenuItem separatorItem]];
 
     // Submenus
+    NSMenuItem *wakeModeParent = [[NSMenuItem alloc] initWithTitle:@"Wake Mode" action:nil keyEquivalent:@""];
+    self.wakeModeMenu = [[NSMenu alloc] init];
+    self.anySpeechModeItem = [[NSMenuItem alloc] initWithTitle:@"Any Speech (Quiet Room — Fastest)" action:@selector(onSelectWakeModeAnySpeech:) keyEquivalent:@""];
+    self.anySpeechModeItem.target = self;
+    [self.wakeModeMenu addItem:self.anySpeechModeItem];
+
+    self.wakeWordModeItem = [[NSMenuItem alloc] initWithTitle:@"Wake Word Only (On-Device)" action:@selector(onSelectWakeModeWakeWord:) keyEquivalent:@""];
+    self.wakeWordModeItem.target = self;
+    [self.wakeModeMenu addItem:self.wakeWordModeItem];
+
+    [self.wakeModeMenu addItem:[NSMenuItem separatorItem]];
+    NSMenuItem *phraseHdr = [[NSMenuItem alloc] initWithTitle:@"Wake Phrase:" action:nil keyEquivalent:@""];
+    phraseHdr.enabled = NO;
+    [self.wakeModeMenu addItem:phraseHdr];
+
+    for (NSString *phrase in @[@"Skydive", @"Hey Skydive", @"Computer", @"Hey Sky"]) {
+        NSMenuItem *pi = [[NSMenuItem alloc] initWithTitle:[NSString stringWithFormat:@"\"%@\"", phrase]
+                                                    action:@selector(onSelectWakePhrase:)
+                                             keyEquivalent:@""];
+        pi.target = self;
+        pi.representedObject = phrase;
+        [self.wakeModeMenu addItem:pi];
+    }
+    NSMenuItem *customPhrase = [[NSMenuItem alloc] initWithTitle:@"Custom Wake Phrase…" action:@selector(onCustomWakePhrase:) keyEquivalent:@""];
+    customPhrase.target = self;
+    [self.wakeModeMenu addItem:customPhrase];
+    wakeModeParent.submenu = self.wakeModeMenu;
+    [menu addItem:wakeModeParent];
+
     NSMenuItem *micParent = [[NSMenuItem alloc] initWithTitle:@"Microphone" action:nil keyEquivalent:@""];
     self.micMenu = [[NSMenu alloc] init];
     micParent.submenu = self.micMenu;
@@ -194,6 +227,14 @@ static OSStatus hotKeyHandler(EventHandlerCallRef nextHandler, EventRef theEvent
         it.target = self; it.representedObject = o[1];
         [self.hotkeyMenu addItem:it];
     }
+    self.customHotkeyItem = [[NSMenuItem alloc] initWithTitle:@"Custom" action:@selector(onSelectHotkey:) keyEquivalent:@""];
+    self.customHotkeyItem.target = self;
+    self.customHotkeyItem.representedObject = @(SGSkydiveHotkeyCustom);
+    [self.hotkeyMenu addItem:self.customHotkeyItem];
+    [self.hotkeyMenu addItem:[NSMenuItem separatorItem]];
+    NSMenuItem *recHk = [[NSMenuItem alloc] initWithTitle:@"Record Custom Hotkey…" action:@selector(onRecordCustomHotkey:) keyEquivalent:@""];
+    recHk.target = self;
+    [self.hotkeyMenu addItem:recHk];
     hkParent.submenu = self.hotkeyMenu;
     [menu addItem:hkParent];
 
@@ -386,11 +427,15 @@ static OSStatus hotKeyHandler(EventHandlerCallRef nextHandler, EventRef theEvent
             btn.title = compact ? @"" : @" Paused";
             self.stateLineItem.title = @"State: Paused (Mic closed)";
             break;
-        case SGStateIdleArmed:
+        case SGStateIdleArmed: {
+            SGPreferences *p = [SGPreferences shared];
             btn.image = [self menuBarSymbolNamed:@"waveform"];
             btn.title = compact ? @"" : @" Skygate";
-            self.stateLineItem.title = @"State: Armed (Local VAD, $0 burn)";
+            self.stateLineItem.title = (p.wakeMode == SGWakeModeWakeWord)
+                ? [NSString stringWithFormat:@"State: Armed — Wake Word \"%@\" ($0 burn)", p.wakeWordPhrase]
+                : @"State: Armed — Any Speech (Local VAD, $0 burn)";
             break;
+        }
         case SGStateWaking:
             btn.image = [self menuBarSymbolNamed:@"mic.fill"];
             btn.title = compact ? @"" : @" Waking…";
@@ -435,7 +480,19 @@ static OSStatus hotKeyHandler(EventHandlerCallRef nextHandler, EventRef theEvent
     SMAppServiceStatus loginStatus = [SMAppService mainAppService].status;
     self.loginToggleItem.state = (loginStatus == SMAppServiceStatusEnabled) ? NSControlStateValueOn : NSControlStateValueOff;
 
+    self.anySpeechModeItem.state = (p.wakeMode == SGWakeModeAnySpeech) ? NSControlStateValueOn : NSControlStateValueOff;
+    self.wakeWordModeItem.state  = (p.wakeMode == SGWakeModeWakeWord) ? NSControlStateValueOn : NSControlStateValueOff;
+    self.wakeWordModeItem.title  = [NSString stringWithFormat:@"Wake Word Only (\"%@\") — On-Device", p.wakeWordPhrase];
+    for (NSMenuItem *it in self.wakeModeMenu.itemArray) {
+        if ([it.representedObject isKindOfClass:[NSString class]]) {
+            it.state = ([p.wakeWordPhrase caseInsensitiveCompare:(NSString *)it.representedObject] == NSOrderedSame)
+                ? NSControlStateValueOn : NSControlStateValueOff;
+        }
+    }
+
+    self.customHotkeyItem.title = [NSString stringWithFormat:@"Custom (%@)", p.customHotkeyLabel];
     for (NSMenuItem *it in self.hotkeyMenu.itemArray) {
+        if (!it.representedObject) continue;
         it.state = ([it.representedObject integerValue] == p.skydiveHotkeyPreset) ? NSControlStateValueOn : NSControlStateValueOff;
     }
     double g = p.autoStopEnabled ? p.postActionGraceSeconds : 0.0;
@@ -562,6 +619,153 @@ static OSStatus hotKeyHandler(EventHandlerCallRef nextHandler, EventRef theEvent
 - (void)onSelectMic:(NSMenuItem *)sender {
     [SGPreferences shared].preferredMicName = (NSString *)sender.representedObject ?: @"";
     [self.controller.audioEngine restartLocalCapture];
+    [self syncMenuState];
+}
+
+- (void)onSelectWakeModeAnySpeech:(id)sender {
+    (void)sender;
+    [SGPreferences shared].wakeMode = SGWakeModeAnySpeech;
+    [self.controller.wakeWordEngine cancel];
+    [self appendLog:@"Wake Mode set to Any Speech (Quiet Room VAD)"];
+    [self syncMenuState];
+}
+
+- (void)onSelectWakeModeWakeWord:(id)sender {
+    (void)sender;
+    SGWakeWordEngine *ww = self.controller.wakeWordEngine;
+    if (![ww isOnDeviceRecognitionAvailable]) {
+        [NSApp activateIgnoringOtherApps:YES];
+        NSAlert *a = [[NSAlert alloc] init];
+        a.messageText = @"On-Device Speech Recognition Unavailable";
+        a.informativeText = @"Enable Dictation or download an on-device English speech model in macOS System Settings → Keyboard → Dictation to use Wake-Word Mode.";
+        [a runModal];
+        return;
+    }
+    if (![ww isAuthorized]) {
+        __weak typeof(self) weakSelf = self;
+        [ww requestAuthorization:^(BOOL granted) {
+            if (granted) {
+                [SGPreferences shared].wakeMode = SGWakeModeWakeWord;
+                [weakSelf appendLog:[NSString stringWithFormat:@"Wake Mode enabled: On-Device Wake Word '%@'", [SGPreferences shared].wakeWordPhrase]];
+            } else {
+                [weakSelf appendLog:@"Speech Recognition permission denied — remaining in Any Speech mode"];
+            }
+            [weakSelf syncMenuState];
+        }];
+        return;
+    }
+    [SGPreferences shared].wakeMode = SGWakeModeWakeWord;
+    [self appendLog:[NSString stringWithFormat:@"Wake Mode set to On-Device Wake Word '%@'", [SGPreferences shared].wakeWordPhrase]];
+    [self syncMenuState];
+}
+
+- (void)onSelectWakePhrase:(NSMenuItem *)sender {
+    NSString *phrase = (NSString *)sender.representedObject;
+    if (phrase.length > 0) {
+        [SGPreferences shared].wakeWordPhrase = phrase;
+        [self appendLog:[NSString stringWithFormat:@"Wake phrase set to '%@'", phrase]];
+        if ([SGPreferences shared].wakeMode != SGWakeModeWakeWord) {
+            [self onSelectWakeModeWakeWord:nil];
+        } else {
+            [self syncMenuState];
+        }
+    }
+}
+
+- (void)onCustomWakePhrase:(id)sender {
+    (void)sender;
+    [NSApp activateIgnoringOtherApps:YES];
+    NSAlert *alert = [[NSAlert alloc] init];
+    alert.messageText = @"Custom Wake Phrase";
+    alert.informativeText = @"Enter the wake word or short phrase Skygate should listen for locally before waking Skydive (e.g. \"Skydive\", \"Hey Computer\", \"Jarvis\"):";
+    [alert addButtonWithTitle:@"Save & Enable"];
+    [alert addButtonWithTitle:@"Cancel"];
+
+    NSTextField *input = [[NSTextField alloc] initWithFrame:NSMakeRect(0, 0, 260, 24)];
+    input.stringValue = [SGPreferences shared].wakeWordPhrase;
+    alert.accessoryView = input;
+    alert.window.initialFirstResponder = input;
+
+    if ([alert runModal] == NSAlertFirstButtonReturn) {
+        NSString *val = [input.stringValue stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+        if (val.length > 0) {
+            [SGPreferences shared].wakeWordPhrase = val;
+            [self appendLog:[NSString stringWithFormat:@"Custom wake phrase set to '%@'", val]];
+            [self onSelectWakeModeWakeWord:nil];
+        }
+    }
+}
+
+static NSString *formatHotkeyLabel(CGEventFlags flags, unsigned short keyCode, NSString *chars) {
+    NSMutableString *s = [NSMutableString string];
+    if (flags & kCGEventFlagMaskControl)   [s appendString:@"Ctrl + "];
+    if (flags & kCGEventFlagMaskAlternate) [s appendString:@"Option + "];
+    if (flags & kCGEventFlagMaskShift)     [s appendString:@"Shift + "];
+    if (flags & kCGEventFlagMaskCommand)   [s appendString:@"Cmd + "];
+
+    NSString *keyName = nil;
+    if (keyCode == 49) keyName = @"Space";
+    else if (keyCode == 36) keyName = @"Return";
+    else if (keyCode == 48) keyName = @"Tab";
+    else if (keyCode == 51) keyName = @"Delete";
+    else if (chars.length > 0) keyName = [chars uppercaseString];
+    else keyName = [NSString stringWithFormat:@"Key#%u", keyCode];
+
+    [s appendString:keyName];
+    return s;
+}
+
+- (void)onRecordCustomHotkey:(id)sender {
+    (void)sender;
+    [NSApp activateIgnoringOtherApps:YES];
+
+    NSPanel *panel = [[NSPanel alloc] initWithContentRect:NSMakeRect(0, 0, 380, 124)
+                                                styleMask:(NSWindowStyleMaskTitled | NSWindowStyleMaskClosable)
+                                                  backing:NSBackingStoreBuffered
+                                                    defer:NO];
+    panel.title = @"Record Custom Skydive Hotkey";
+    panel.level = NSFloatingWindowLevel;
+
+    NSTextField *lbl = [[NSTextField alloc] initWithFrame:NSMakeRect(20, 44, 340, 56)];
+    lbl.stringValue = @"Press your desired Skydive shortcut now\n(must include Ctrl, Option, or Cmd — press Esc to cancel)";
+    lbl.alignment = NSTextAlignmentCenter;
+    lbl.editable = NO; lbl.bezeled = NO; lbl.drawsBackground = NO;
+    lbl.font = [NSFont systemFontOfSize:13 weight:NSFontWeightMedium];
+    [panel.contentView addSubview:lbl];
+
+    [panel center];
+
+    __block id monitor = nil;
+    __weak typeof(self) weakSelf = self;
+    monitor = [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskKeyDown handler:^NSEvent *(NSEvent *ev) {
+        if (ev.keyCode == 53) { // Escape cancels
+            [NSApp stopModalWithCode:NSModalResponseCancel];
+            return nil;
+        }
+        NSEventModifierFlags m = ev.modifierFlags & NSEventModifierFlagDeviceIndependentFlagsMask;
+        CGEventFlags cgFlags = 0;
+        if (m & NSEventModifierFlagControl) cgFlags |= kCGEventFlagMaskControl;
+        if (m & NSEventModifierFlagOption)  cgFlags |= kCGEventFlagMaskAlternate;
+        if (m & NSEventModifierFlagShift)   cgFlags |= kCGEventFlagMaskShift;
+        if (m & NSEventModifierFlagCommand) cgFlags |= kCGEventFlagMaskCommand;
+        if ((cgFlags & (kCGEventFlagMaskControl | kCGEventFlagMaskAlternate | kCGEventFlagMaskCommand)) == 0) {
+            return nil; // Require at least one primary modifier
+        }
+
+        NSString *label = formatHotkeyLabel(cgFlags, ev.keyCode, ev.charactersIgnoringModifiers);
+        SGPreferences *p = [SGPreferences shared];
+        p.customHotkeyKeyCode = ev.keyCode;
+        p.customHotkeyFlags   = (uint64_t)cgFlags;
+        p.customHotkeyLabel   = label;
+        p.skydiveHotkeyPreset = SGSkydiveHotkeyCustom;
+        [weakSelf appendLog:[NSString stringWithFormat:@"Recorded custom Skydive hotkey: %@ (code=%u)", label, ev.keyCode]];
+        [NSApp stopModalWithCode:NSModalResponseOK];
+        return nil;
+    }];
+
+    [NSApp runModalForWindow:panel];
+    if (monitor) [NSEvent removeMonitor:monitor];
+    [panel close];
     [self syncMenuState];
 }
 

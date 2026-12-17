@@ -1,5 +1,6 @@
 #import <Foundation/Foundation.h>
 #import "AudioEngine.h"
+#import "WakeWordEngine.h"
 
 typedef NS_ENUM(NSInteger, SGState) {
     SGStatePaused = 0,
@@ -15,10 +16,11 @@ typedef NS_ENUM(NSInteger, SGState) {
 - (void)controllerDidLog:(NSString *)line;
 @end
 
-@interface SGSkydiveController : NSObject <SGAudioEngineDelegate>
+@interface SGSkydiveController : NSObject <SGAudioEngineDelegate, SGWakeWordEngineDelegate>
 
 @property (nonatomic, weak) id<SGSkydiveControllerDelegate> delegate;
 @property (nonatomic, readonly) SGAudioEngine *audioEngine;
+@property (nonatomic, readonly) SGWakeWordEngine *wakeWordEngine;
 @property (nonatomic, readonly) SGState state;
 @property (nonatomic, readonly) double sessionActiveSeconds;
 @property (nonatomic, readonly) NSInteger sessionAutoStops;
