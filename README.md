@@ -64,7 +64,10 @@ Without Skygate, you either burn through hours of quota in silence, or you have 
 Paste this into Codex, Claude Code, Cursor, or any Mac coding agent:
 
 ```text
-Install Skygate from https://github.com/initiator1/skygate (including optional BlackHole 2ch for zero-clip pre-roll), launch it, and walk me through granting Microphone + Accessibility permissions and running the 4-second Auto-Calibrate.
+Install Skygate on my Mac from https://github.com/initiator1/skygate
+(including optional BlackHole 2ch for zero-clip pre-roll), launch it,
+and walk me through granting Microphone + Accessibility permissions
+and running the 4-second Auto-Calibrate.
 ```
 
 **Option B — Homebrew Cask (One Command, Apple-Notarized):**
