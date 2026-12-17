@@ -16,6 +16,12 @@
   <a href="https://douglasbaker.net">Built by Douglas Baker</a>
 </p>
 
+<p align="center">
+  <img src="resources/demo.gif" width="840" alt="Skygate live demo: hands-free voice wake, Skydive execution, and automatic stop back to $0 idle" />
+  <br/>
+  <sub><em>Hands-free wake from $0 idle → Skydive scrolls to Quick Start &amp; copies the Homebrew command → Skygate counts down &amp; auto-stops back to $0.</em></sub>
+</p>
+
 > **Unofficial Utility:** Skygate is an independent, open-source macOS utility and is **not affiliated with, endorsed by, or sponsored by OpenAI**. "OpenAI", "ChatGPT", and "Skydive" are trademarks of their respective owners and are used solely to describe compatibility.
 
 > **Privacy &amp; No Liability:** In default **Any Speech** mode, Skygate wakes Skydive whenever it hears speech in your room — **use Any Speech mode in quiet, private, single-user environments only** (or switch to **Wake Mode → Wake Word Only (`"Skydive"`)** for shared or noisier rooms!). Always pause Skygate (`⌃⌥⇧G`) or lock your Mac when stepping away. Provided **"AS IS"** under the [MIT License](LICENSE) with no warranty or liability for actions performed on your machine.
