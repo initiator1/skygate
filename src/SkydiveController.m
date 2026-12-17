@@ -269,9 +269,9 @@ static NSTimeInterval sgNow(void) {
             NSString *action = [[rest componentsSeparatedByCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]] firstObject] ?: @"";
             _lastSkydiveActionAt = t;
 
-            if ([action isEqualToString:@"stop"]) {
+            if ([action isEqualToString:@"stop"] || [action isEqualToString:@"ink"]) {
                 _sawActionInSession = YES;
-                [self logMsg:@"Skydive finished action turn ([3]=stop)"];
+                [self logMsg:[NSString stringWithFormat:@"Skydive finished turn ([3]=%@)", action]];
                 if (prefs.autoStopEnabled && prefs.postActionGraceSeconds > 0) {
                     _countdownTargetAt = t + prefs.postActionGraceSeconds;
                     [self transitionTo:SGStateAutoStopCountdown countdown:prefs.postActionGraceSeconds];
@@ -414,9 +414,9 @@ static NSTimeInterval sgNow(void) {
             [self logMsg:@"Skydive finished speaking -> starting auto-stop countdown"];
             [self transitionTo:SGStateAutoStopCountdown countdown:prefs.postActionGraceSeconds];
         } else if (prefs.idleFallbackSeconds > 0 && (t - lastActivity) >= prefs.idleFallbackSeconds) {
-            _countdownTargetAt = t + 2.0;
+            _countdownTargetAt = t + 0.5;
             [self logMsg:[NSString stringWithFormat:@"Idle for %.0fs with no speech/actions -> auto-stopping", prefs.idleFallbackSeconds]];
-            [self transitionTo:SGStateAutoStopCountdown countdown:2.0];
+            [self transitionTo:SGStateAutoStopCountdown countdown:0.5];
         }
     }
 }
