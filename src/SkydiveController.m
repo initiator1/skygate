@@ -403,7 +403,12 @@ static NSTimeInterval sgNow(void) {
     // 6. Voice-only / stuck-Working / idle fallback auto-stop
     if (prefs.autoStopEnabled && _activeMicStreamKey &&
         (_state == SGStateLiveListening || _state == SGStateLiveWorking)) {
-        if (_audio.outputMode == SGOutputModeReplayCatchup && (t - _sessionStartedAt) < 6.0) return;
+        // Keep refreshing speech activity while BlackHole is still delivering buffered pre-roll speech
+        // (capped at 15s from session start so a noisy room can never pin ReplayCatchup forever).
+        if (_audio.outputMode == SGOutputModeReplayCatchup && (t - _sessionStartedAt) < 15.0) {
+            _lastUserSpeechAt = MAX(_lastUserSpeechAt, t);
+            return;
+        }
 
         NSTimeInterval lastActivity = MAX(_sessionStartedAt, MAX(_lastUserSpeechAt, MAX(_lastSkydiveActionAt, _lastSkydiveOutputAt)));
 
@@ -413,10 +418,17 @@ static NSTimeInterval sgNow(void) {
             _countdownTargetAt = t + prefs.postActionGraceSeconds;
             [self logMsg:@"Skydive finished speaking -> starting auto-stop countdown"];
             [self transitionTo:SGStateAutoStopCountdown countdown:prefs.postActionGraceSeconds];
-        } else if (prefs.idleFallbackSeconds > 0 && (t - lastActivity) >= prefs.idleFallbackSeconds) {
-            _countdownTargetAt = t + 0.5;
-            [self logMsg:[NSString stringWithFormat:@"Idle for %.0fs with no speech/actions -> auto-stopping", prefs.idleFallbackSeconds]];
-            [self transitionTo:SGStateAutoStopCountdown countdown:0.5];
+        } else if (prefs.idleFallbackSeconds > 0) {
+            // Give Skydive extra cloud think time (16s) before its first action or reply in a session
+            // so multi-sentence questions aren't cut off mid-thought; keep 8s fallback after actions.
+            NSTimeInterval idleBudget = (!_sawActionInSession && !_sawSkydiveVoiceInSession)
+                ? MAX(prefs.idleFallbackSeconds, 16.0)
+                : prefs.idleFallbackSeconds;
+            if ((t - lastActivity) >= idleBudget) {
+                _countdownTargetAt = t + 0.5;
+                [self logMsg:[NSString stringWithFormat:@"Idle for %.0fs with no speech/actions -> auto-stopping", idleBudget]];
+                [self transitionTo:SGStateAutoStopCountdown countdown:0.5];
+            }
         }
     }
 }

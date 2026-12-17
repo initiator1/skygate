@@ -508,17 +508,36 @@ static BOOL caSelectDefaultInput(AudioDeviceID dev) {
 }
 
 - (void)restoreInputIfMarked {
-    if (![[NSFileManager defaultManager] fileExistsAtPath:_markerPath]) return;
-    NSString *uid = [[NSString stringWithContentsOfFile:_markerPath encoding:NSUTF8StringEncoding error:NULL]
-                     stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
     AudioDeviceID bh = caDeviceNamed(kBlackHoleName);
-    AudioDeviceID saved = caDeviceWithUID(uid);
-    if (saved && bh && caDefaultInput() == bh) {
-        caSelectDefaultInput(saved);
-        [self logMsg:[NSString stringWithFormat:@"Restored input device '%@' from crash recovery marker",
-                      caString(saved, kAudioObjectPropertyName) ?: uid]];
+    if ([[NSFileManager defaultManager] fileExistsAtPath:_markerPath]) {
+        NSString *uid = [[NSString stringWithContentsOfFile:_markerPath encoding:NSUTF8StringEncoding error:NULL]
+                         stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+        AudioDeviceID saved = caDeviceWithUID(uid);
+        if (saved && bh && caDefaultInput() == bh) {
+            caSelectDefaultInput(saved);
+            [self logMsg:[NSString stringWithFormat:@"Restored input device '%@' from crash recovery marker",
+                          caString(saved, kAudioObjectPropertyName) ?: uid]];
+        }
+        [[NSFileManager defaultManager] removeItemAtPath:_markerPath error:NULL];
     }
-    [[NSFileManager defaultManager] removeItemAtPath:_markerPath error:NULL];
+
+    // Extra safety net: if macOS Default Input is still stranded on BlackHole 2ch while no capture is
+    // reading it, restore it to a real physical mic so other voice apps (Aria, Zoom, dictation) always hear you.
+    if (bh && caDefaultInput() == bh && ![self isReplaydReadingBlackHole]) {
+        NSString *prefName = [SGPreferences shared].preferredMicName;
+        AudioDeviceID fallback = (prefName.length > 0) ? caDeviceNamed(prefName) : 0;
+        if (!fallback || fallback == bh) {
+            for (NSString *name in [self availableInputDeviceNames]) {
+                AudioDeviceID dev = caDeviceNamed(name);
+                if (dev && dev != bh) { fallback = dev; break; }
+            }
+        }
+        if (fallback && fallback != bh) {
+            caSelectDefaultInput(fallback);
+            [self logMsg:[NSString stringWithFormat:@"Recovered stranded BlackHole default input -> '%@'",
+                          caString(fallback, kAudioObjectPropertyName) ?: @"physical mic"]];
+        }
+    }
 }
 
 - (PaDeviceIndex)resolvePortAudioInputDevice:(AudioDeviceID *)outCoreAudioID {
