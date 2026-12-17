@@ -48,9 +48,12 @@ OpenAI’s **Skydive** streams live 30 FPS desktop video and live microphone aud
 
 ## Quick Start
 
-### 1. Build & Install from Source
+### 1. Install Skygate
 
-Requires macOS 14+ (Skydive itself requires macOS 26+), Xcode Command Line Tools, and Homebrew:
+**Option A — Prebuilt App (Recommended):**
+Download `Skygate-0.1.0.dmg` from [GitHub Releases](https://github.com/initiator1/skygate/releases), drag **Skygate** to **Applications**, and open it.
+
+**Option B — Build from Source** *(requires Xcode Command Line Tools + Homebrew)*:
 
 ```zsh
 brew install portaudio
@@ -70,7 +73,7 @@ brew install blackhole-2ch
 ### 2. Grant Two macOS Permissions
 
 1. **Microphone** — macOS prompts on first launch so Skygate can run local voice-activity detection in RAM.
-2. **Accessibility** — Click **`🟢 Skygate`** in your menu bar → **`⚠️ Grant Accessibility Permission…`** so Skygate can press Skydive’s **`Speak to Skydive`** and **`Stop Skydive`** buttons cleanly without sending stray keystrokes to your active apps. *(Restart Skygate once after toggling Accessibility on.)*
+2. **Accessibility** — Click **Skygate** in your menu bar → **`⚠️ Grant Accessibility Permission…`** so Skygate can press Skydive’s **`Speak to Skydive`** and **`Stop Skydive`** buttons cleanly without sending stray keystrokes to your active apps. *(Restart Skygate once after toggling Accessibility on.)*
 
 ### 3. Just Talk
 
