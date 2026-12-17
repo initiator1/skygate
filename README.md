@@ -67,11 +67,17 @@ Paste this into Codex, Claude Code, Cursor, or any Mac coding agent:
 Install Skygate from https://github.com/initiator1/skygate (including optional BlackHole 2ch for zero-clip pre-roll), launch it, and walk me through granting Microphone + Accessibility permissions and running the 4-second Auto-Calibrate.
 ```
 
-**Option B — Prebuilt App (Apple-Notarized DMG):**
+**Option B — Homebrew Cask (One Command, Apple-Notarized):**
+
+```zsh
+brew install --cask initiator1/tap/skygate
+```
+
+**Option C — Direct DMG Download:**
 1. Download **`Skygate-0.1.0.dmg`** from [GitHub Releases](https://github.com/initiator1/skygate/releases/latest).
 2. Drag **Skygate** into **Applications** and open it.
 
-**Option C — Build from Source** *(requires Xcode Command Line Tools + Homebrew)*:
+**Option D — Build from Source** *(requires Xcode Command Line Tools + Homebrew)*:
 
 ```zsh
 brew install portaudio
