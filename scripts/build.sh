@@ -44,7 +44,7 @@ SIGN_ID="${CODESIGN_IDENTITY:--}"
 if [[ "$SIGN_ID" == "-" ]]; then
   codesign --force --sign - "$APP"
 elif [[ "$SIGN_ID" == "Developer ID Application:"* ]]; then
-  codesign --force --options runtime --timestamp --sign "$SIGN_ID" "$APP"
+  codesign --force --options runtime --timestamp --entitlements resources/Skygate.entitlements --sign "$SIGN_ID" "$APP"
 else
   codesign --force --timestamp=none --sign "$SIGN_ID" "$APP"
 fi
