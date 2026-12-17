@@ -4,7 +4,8 @@
 typedef NS_ENUM(NSInteger, SGSensitivity) {
     SGSensitivityQuietRoom = 0, // +10 dB above floor, min -52 dBFS
     SGSensitivityNormal    = 1, // +14 dB above floor, min -46 dBFS
-    SGSensitivityStrict    = 2  // +18 dB above floor, min -38 dBFS
+    SGSensitivityStrict    = 2, // +18 dB above floor, min -38 dBFS
+    SGSensitivityCustom    = 3  // User-tuned or auto-calibrated dB values
 };
 
 typedef NS_ENUM(NSInteger, SGSkydiveHotkeyPreset) {
@@ -27,6 +28,8 @@ typedef NS_ENUM(NSInteger, SGSuppressKeyMode) {
 
 @property (nonatomic, copy) NSString *preferredMicName; // Empty string = System Default (Auto)
 @property (nonatomic, assign) SGSensitivity sensitivity;
+@property (nonatomic, assign) double customMinThresholdDb;    // -65 to -20 dBFS (default -46)
+@property (nonatomic, assign) double customMarginAboveFloorDb;// +6 to +24 dB (default +14)
 @property (nonatomic, assign) double postActionGraceSeconds;
 @property (nonatomic, assign) double idleFallbackSeconds;
 @property (nonatomic, assign) BOOL autoStopEnabled;
@@ -49,5 +52,8 @@ typedef NS_ENUM(NSInteger, SGSuppressKeyMode) {
 - (CGEventFlags)skydiveHotkeyFlags;
 - (NSString *)skydiveHotkeyDisplayName;
 - (CGKeyCode)suppressKeyCode; // Returns UINT16_MAX when Off
+- (double)effectiveMinThresholdDb;
+- (double)effectiveMarginAboveFloorDb;
+- (void)applySensitivityPreset:(SGSensitivity)preset;
 
 @end

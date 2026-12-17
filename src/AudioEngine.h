@@ -25,8 +25,10 @@ typedef NS_ENUM(NSInteger, SGOutputMode) {
 @property (nonatomic, readonly, copy) NSString *suppressionReason;
 @property (nonatomic, readonly, copy) NSString *activeMicName;
 @property (nonatomic, readonly) SGOutputMode outputMode;
+@property (nonatomic, assign) BOOL calibrationSuppressionActive;
 @property (nonatomic, readonly) float lastRmsDb;
 @property (nonatomic, readonly) float noiseFloorDb;
+@property (nonatomic, readonly) float activeThresholdDb;
 
 - (BOOL)isBlackHoleInstalled;
 - (NSArray<NSString *> *)availableInputDeviceNames;

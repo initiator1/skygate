@@ -5,6 +5,7 @@
 #import <ServiceManagement/ServiceManagement.h>
 #import "Preferences.h"
 #import "SkydiveController.h"
+#import "CalibrationPanel.h"
 #include <sys/file.h>
 
 static NSString *formatDuration(double sec) {
@@ -39,6 +40,8 @@ static NSString *formatDuration(double sec) {
 @property (nonatomic, strong) NSMenuItem *compactToggleItem;
 @property (nonatomic, strong) NSMenuItem *loginToggleItem;
 @property (nonatomic, strong) NSMenuItem *escFallbackItem;
+@property (nonatomic, strong) NSMenuItem *customSensItem;
+@property (nonatomic, strong) SGCalibrationPanelController *calibrationPanel;
 
 @property (nonatomic, strong) NSString *logFilePath;
 @property (nonatomic, strong) NSString *axDumpPath;
@@ -233,6 +236,14 @@ static OSStatus hotKeyHandler(EventHandlerCallRef nextHandler, EventRef theEvent
         it.target = self; it.representedObject = o[1];
         [self.sensMenu addItem:it];
     }
+    self.customSensItem = [[NSMenuItem alloc] initWithTitle:@"Custom (Calibrated)" action:@selector(onOpenCalibration:) keyEquivalent:@""];
+    self.customSensItem.target = self;
+    self.customSensItem.representedObject = @(SGSensitivityCustom);
+    [self.sensMenu addItem:self.customSensItem];
+    [self.sensMenu addItem:[NSMenuItem separatorItem]];
+    NSMenuItem *calItem = [[NSMenuItem alloc] initWithTitle:@"Tune & Auto-Calibrate (Live Meter)…" action:@selector(onOpenCalibration:) keyEquivalent:@""];
+    calItem.target = self;
+    [self.sensMenu addItem:calItem];
     sensParent.submenu = self.sensMenu;
     [menu addItem:sensParent];
 
@@ -425,7 +436,10 @@ static OSStatus hotKeyHandler(EventHandlerCallRef nextHandler, EventRef theEvent
     for (NSMenuItem *it in self.idleMenu.itemArray) {
         it.state = (fabs([it.representedObject doubleValue] - p.idleFallbackSeconds) < 0.05) ? NSControlStateValueOn : NSControlStateValueOff;
     }
+    self.customSensItem.title = [NSString stringWithFormat:@"Custom (+%.0f dB / %.0f dBFS)",
+                                 p.customMarginAboveFloorDb, p.customMinThresholdDb];
     for (NSMenuItem *it in self.sensMenu.itemArray) {
+        if (!it.representedObject) continue;
         it.state = ([it.representedObject integerValue] == p.sensitivity) ? NSControlStateValueOn : NSControlStateValueOff;
     }
     for (NSMenuItem *it in self.suppressKeyMenu.itemArray) {
@@ -532,9 +546,21 @@ static OSStatus hotKeyHandler(EventHandlerCallRef nextHandler, EventRef theEvent
 }
 
 - (void)onSelectSensitivity:(NSMenuItem *)sender {
-    [SGPreferences shared].sensitivity = (SGSensitivity)[sender.representedObject integerValue];
+    [[SGPreferences shared] applySensitivityPreset:(SGSensitivity)[sender.representedObject integerValue]];
     [self.controller.audioEngine reloadPreferences];
     [self syncMenuState];
+}
+
+- (void)onOpenCalibration:(id)sender {
+    (void)sender;
+    if (!self.calibrationPanel) {
+        __weak typeof(self) weakSelf = self;
+        self.calibrationPanel = [[SGCalibrationPanelController alloc] initWithAudioEngine:self.controller.audioEngine
+                                                                                 onUpdate:^{
+            [weakSelf syncMenuState];
+        }];
+    }
+    [self.calibrationPanel showPanel];
 }
 
 - (void)onSelectSuppressKey:(NSMenuItem *)sender {

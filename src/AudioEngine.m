@@ -91,13 +91,15 @@ typedef struct {
     bool speechActive;
 
     // Atomics shared with main thread
-    _Atomic int sensitivity; // SGSensitivity
+    _Atomic float minThresholdDb;
+    _Atomic float marginAboveFloorDb;
     _Atomic bool preRollEnabled;
     _Atomic bool suppressWake;
     _Atomic bool speechActiveAtomic;
     _Atomic bool onsetPendingEvent;
     _Atomic float lastRmsDb;
     _Atomic float noiseFloorDbAtomic;
+    _Atomic float activeThresholdDbAtomic;
     _Atomic uint64_t inputFramesTotal;
 } AudioState;
 
@@ -125,9 +127,8 @@ static int inputCallback(const void *input, void *output, unsigned long frameCou
     uint64_t w = atomic_load_explicit(&st->writeFrame, memory_order_relaxed);
     int inCh = st->sourceInputChannels;
 
-    int sens = atomic_load_explicit(&st->sensitivity, memory_order_relaxed);
-    double marginDb = (sens == SGSensitivityQuietRoom) ? 10.0  : (sens == SGSensitivityStrict ? 18.0 : 14.0);
-    double minDb    = (sens == SGSensitivityQuietRoom) ? -52.0 : (sens == SGSensitivityStrict ? -38.0 : -46.0);
+    double marginDb = (double)atomic_load_explicit(&st->marginAboveFloorDb, memory_order_relaxed);
+    double minDb    = (double)atomic_load_explicit(&st->minThresholdDb, memory_order_relaxed);
 
     for (unsigned long i = 0; i < frameCount; i++) {
         float l = 0.0f, r = 0.0f;
@@ -202,6 +203,7 @@ static int inputCallback(const void *input, void *output, unsigned long frameCou
 
             atomic_store_explicit(&st->lastRmsDb, db, memory_order_relaxed);
             atomic_store_explicit(&st->noiseFloorDbAtomic, (float)st->noiseFloorDb, memory_order_relaxed);
+            atomic_store_explicit(&st->activeThresholdDbAtomic, (float)thresholdDb, memory_order_relaxed);
             st->windowEnergySum = 0.0;
             st->windowSamples = 0;
             st->windowZeroCrossings = 0;
@@ -450,7 +452,8 @@ static BOOL caSelectDefaultInput(AudioDeviceID dev) {
 
 - (void)reloadPreferences {
     SGPreferences *p = [SGPreferences shared];
-    atomic_store_explicit(&_state->sensitivity, (int)p.sensitivity, memory_order_relaxed);
+    atomic_store_explicit(&_state->minThresholdDb, (float)[p effectiveMinThresholdDb], memory_order_relaxed);
+    atomic_store_explicit(&_state->marginAboveFloorDb, (float)[p effectiveMarginAboveFloorDb], memory_order_relaxed);
     atomic_store_explicit(&_state->preRollEnabled, p.preRollEnabled, memory_order_relaxed);
 }
 
@@ -460,6 +463,7 @@ static BOOL caSelectDefaultInput(AudioDeviceID dev) {
 - (SGOutputMode)outputMode { return (SGOutputMode)atomic_load_explicit(&_state->outputMode, memory_order_acquire); }
 - (float)lastRmsDb { return atomic_load_explicit(&_state->lastRmsDb, memory_order_relaxed); }
 - (float)noiseFloorDb { return atomic_load_explicit(&_state->noiseFloorDbAtomic, memory_order_relaxed); }
+- (float)activeThresholdDb { return atomic_load_explicit(&_state->activeThresholdDbAtomic, memory_order_relaxed); }
 
 - (BOOL)isBlackHoleInstalled {
     return caDeviceNamed(kBlackHoleName) != 0;
@@ -671,8 +675,13 @@ static BOOL caSelectDefaultInput(AudioDeviceID dev) {
     BOOL suppress = NO;
     NSString *reason = @"";
 
+    if (self.calibrationSuppressionActive) {
+        suppress = YES;
+        reason = @"Calibrating voice threshold";
+    }
+
     CGKeyCode supKey = [prefs suppressKeyCode];
-    if (supKey != UINT16_MAX && CGEventSourceKeyState(kCGEventSourceStateCombinedSessionState, supKey)) {
+    if (!suppress && supKey != UINT16_MAX && CGEventSourceKeyState(kCGEventSourceStateCombinedSessionState, supKey)) {
         _suppressCooldownUntil = now + 1.2;
         suppress = YES;
         reason = @"Push-to-suppress key held";

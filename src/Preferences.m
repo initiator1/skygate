@@ -2,6 +2,8 @@
 
 static NSString *const kPrefMicName               = @"preferredMicName";
 static NSString *const kPrefSensitivity           = @"sensitivity";
+static NSString *const kPrefCustomMinDb           = @"customMinThresholdDb";
+static NSString *const kPrefCustomMarginDb        = @"customMarginAboveFloorDb";
 static NSString *const kPrefPostActionGrace       = @"postActionGraceSeconds";
 static NSString *const kPrefIdleFallback          = @"idleFallbackSeconds";
 static NSString *const kPrefAutoStopEnabled       = @"autoStopEnabled";
@@ -35,6 +37,8 @@ static NSString *const kPrefLifetimeSavedSec      = @"lifetimeEstimatedSavedSeco
         [[NSUserDefaults standardUserDefaults] registerDefaults:@{
             kPrefMicName: @"",
             kPrefSensitivity: @(SGSensitivityNormal),
+            kPrefCustomMinDb: @(-46.0),
+            kPrefCustomMarginDb: @(14.0),
             kPrefPostActionGrace: @(3.5),
             kPrefIdleFallback: @(8.0),
             kPrefAutoStopEnabled: @YES,
@@ -62,6 +66,52 @@ static NSString *const kPrefLifetimeSavedSec      = @"lifetimeEstimatedSavedSeco
 
 - (SGSensitivity)sensitivity { return (SGSensitivity)[self.ud integerForKey:kPrefSensitivity]; }
 - (void)setSensitivity:(SGSensitivity)v { [self.ud setInteger:v forKey:kPrefSensitivity]; }
+
+- (double)customMinThresholdDb { return [self.ud doubleForKey:kPrefCustomMinDb]; }
+- (void)setCustomMinThresholdDb:(double)v {
+    double clamped = fmax(-65.0, fmin(-20.0, v));
+    [self.ud setDouble:clamped forKey:kPrefCustomMinDb];
+}
+
+- (double)customMarginAboveFloorDb { return [self.ud doubleForKey:kPrefCustomMarginDb]; }
+- (void)setCustomMarginAboveFloorDb:(double)v {
+    double clamped = fmax(6.0, fmin(24.0, v));
+    [self.ud setDouble:clamped forKey:kPrefCustomMarginDb];
+}
+
+- (double)effectiveMinThresholdDb {
+    switch (self.sensitivity) {
+        case SGSensitivityQuietRoom: return -52.0;
+        case SGSensitivityNormal:    return -46.0;
+        case SGSensitivityStrict:    return -38.0;
+        case SGSensitivityCustom:    return self.customMinThresholdDb;
+    }
+    return -46.0;
+}
+
+- (double)effectiveMarginAboveFloorDb {
+    switch (self.sensitivity) {
+        case SGSensitivityQuietRoom: return 10.0;
+        case SGSensitivityNormal:    return 14.0;
+        case SGSensitivityStrict:    return 18.0;
+        case SGSensitivityCustom:    return self.customMarginAboveFloorDb;
+    }
+    return 14.0;
+}
+
+- (void)applySensitivityPreset:(SGSensitivity)preset {
+    self.sensitivity = preset;
+    if (preset == SGSensitivityQuietRoom) {
+        self.customMinThresholdDb = -52.0;
+        self.customMarginAboveFloorDb = 10.0;
+    } else if (preset == SGSensitivityNormal) {
+        self.customMinThresholdDb = -46.0;
+        self.customMarginAboveFloorDb = 14.0;
+    } else if (preset == SGSensitivityStrict) {
+        self.customMinThresholdDb = -38.0;
+        self.customMarginAboveFloorDb = 18.0;
+    }
+}
 
 - (double)postActionGraceSeconds { return [self.ud doubleForKey:kPrefPostActionGrace]; }
 - (void)setPostActionGraceSeconds:(double)v { [self.ud setDouble:v forKey:kPrefPostActionGrace]; }
