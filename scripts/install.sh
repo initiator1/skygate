@@ -20,4 +20,5 @@ ditto build/Skygate.app "$DEST"
 codesign --verify --strict "$DEST"
 
 echo "Installed: $DEST"
+sleep 0.3
 open "$DEST"
