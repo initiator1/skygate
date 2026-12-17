@@ -51,6 +51,7 @@ static NSString *formatDuration(double sec) {
 
 static SGAppDelegate *gAppDelegate = nil;
 static EventHotKeyRef gPauseHotKeyRef = NULL;
+static int gLockFd = -1;
 
 static OSStatus hotKeyHandler(EventHandlerCallRef nextHandler, EventRef theEvent, void *userData) {
     (void)nextHandler; (void)theEvent; (void)userData;
@@ -326,6 +327,10 @@ static OSStatus hotKeyHandler(EventHandlerCallRef nextHandler, EventRef theEvent
     [menu addItem:advParent];
 
     [menu addItem:[NSMenuItem separatorItem]];
+
+    NSMenuItem *restart = [[NSMenuItem alloc] initWithTitle:@"Restart Skygate" action:@selector(onRestart:) keyEquivalent:@"r"];
+    restart.target = self;
+    [menu addItem:restart];
 
     NSMenuItem *quit = [[NSMenuItem alloc] initWithTitle:@"Quit Skygate" action:@selector(onQuit:) keyEquivalent:@"q"];
     quit.target = self;
@@ -644,6 +649,23 @@ static OSStatus hotKeyHandler(EventHandlerCallRef nextHandler, EventRef theEvent
     [self refreshLiveReadouts];
 }
 
+- (void)onRestart:(id)sender {
+    (void)sender;
+    NSString *bundlePath = NSBundle.mainBundle.bundlePath;
+    [self appendLog:[NSString stringWithFormat:@"Restarting Skygate (%@)...", bundlePath]];
+    [self.controller shutdown];
+    if (gLockFd >= 0) {
+        flock(gLockFd, LOCK_UN);
+        close(gLockFd);
+        gLockFd = -1;
+    }
+    NSTask *relaunch = [[NSTask alloc] init];
+    relaunch.executableURL = [NSURL fileURLWithPath:@"/bin/sh"];
+    relaunch.arguments = @[@"-c", @"sleep 0.35; /usr/bin/open \"$1\"", @"--", bundlePath];
+    [relaunch launchAndReturnError:NULL];
+    [NSApp terminate:nil];
+}
+
 - (void)onQuit:(id)sender {
     (void)sender;
     [NSApp terminate:nil];
@@ -693,8 +715,8 @@ int main(int argc, const char *argv[]) {
         NSString *dir = [NSHomeDirectory() stringByAppendingPathComponent:@"Library/Application Support/Skygate"];
         [[NSFileManager defaultManager] createDirectoryAtPath:dir withIntermediateDirectories:YES attributes:nil error:NULL];
         NSString *lockPath = [dir stringByAppendingPathComponent:@"skygate.lock"];
-        int fd = open(lockPath.fileSystemRepresentation, O_CREAT | O_RDWR | O_CLOEXEC, 0600);
-        if (fd < 0 || flock(fd, LOCK_EX | LOCK_NB) != 0) {
+        gLockFd = open(lockPath.fileSystemRepresentation, O_CREAT | O_RDWR | O_CLOEXEC, 0600);
+        if (gLockFd < 0 || flock(gLockFd, LOCK_EX | LOCK_NB) != 0) {
             return 0; // Single-instance guard
         }
 
