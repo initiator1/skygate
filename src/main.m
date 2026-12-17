@@ -501,11 +501,44 @@ static OSStatus hotKeyHandler(EventHandlerCallRef nextHandler, EventRef theEvent
 
 #pragma mark - Actions
 
-- (void)onRequestAccessibility:(id)sender {
-    (void)sender;
+- (void)openAccessibilitySettingsAndPrompt {
     NSDictionary *opts = @{(__bridge id)kAXTrustedCheckOptionPrompt: @YES};
     AXIsProcessTrustedWithOptions((__bridge CFDictionaryRef)opts);
-    [self appendLog:@"Opened macOS Accessibility permission prompt"];
+    NSURL *url = [NSURL URLWithString:@"x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"];
+    if (url) [NSWorkspace.sharedWorkspace openURL:url];
+}
+
+- (void)onRequestAccessibility:(id)sender {
+    (void)sender;
+    [self openAccessibilitySettingsAndPrompt];
+    [self appendLog:@"Opened macOS Accessibility permission helper"];
+
+    [NSApp activateIgnoringOtherApps:YES];
+    NSAlert *alert = [[NSAlert alloc] init];
+    alert.alertStyle = NSAlertStyleInformational;
+    alert.messageText = @"Enable Accessibility for Skygate";
+    alert.informativeText =
+        @"1. In System Settings → Privacy & Security → Accessibility, turn Skygate ON.\n\n"
+        @"2. Already ON, but Skygate still shows a warning? After rebuilding or updating an app, macOS can keep a stale permission entry. Click \"Reset Stale Entry\" below (or select Skygate and click the '−' button in System Settings), then re-enable Skygate and click Restart Skygate.";
+    [alert addButtonWithTitle:@"Open Accessibility Settings"];
+    [alert addButtonWithTitle:@"Reset Stale Entry & Re-Prompt"];
+    [alert addButtonWithTitle:@"Close"];
+
+    NSModalResponse resp = [alert runModal];
+    if (resp == NSAlertFirstButtonReturn) {
+        [self openAccessibilitySettingsAndPrompt];
+    } else if (resp == NSAlertSecondButtonReturn) {
+        NSString *bid = NSBundle.mainBundle.bundleIdentifier ?: @"io.github.initiator1.skygate";
+        NSTask *reset = [[NSTask alloc] init];
+        reset.executableURL = [NSURL fileURLWithPath:@"/usr/bin/tccutil"];
+        reset.arguments = @[@"reset", @"Accessibility", bid];
+        [reset launchAndReturnError:NULL];
+        [reset waitUntilExit];
+        [self appendLog:[NSString stringWithFormat:@"Reset stale Accessibility TCC entry for %@ (exit=%d)", bid, reset.terminationStatus]];
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(300 * NSEC_PER_MSEC)), dispatch_get_main_queue(), ^{
+            [self openAccessibilitySettingsAndPrompt];
+        });
+    }
 }
 
 - (void)onCopyBlackHoleInstall:(id)sender {

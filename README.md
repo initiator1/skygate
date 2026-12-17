@@ -104,7 +104,8 @@ Leave Skydive in standby (or hidden — configure your **Skydive Launch Hotkey**
 
 ## Troubleshooting
 
-* **Permissions reset after rebuilding:** Sign with a local Apple Development certificate (`CODESIGN_IDENTITY="Apple Development: Your Name" ./scripts/install.sh`) so macOS keeps Accessibility & Microphone trust across builds.
+* **Accessibility looks ON in System Settings, but Skygate still shows a warning:** After updating or rebuilding with ad-hoc signing, macOS TCC can keep a stale entry. Click **`⚠️ Grant Accessibility Permission…` → `Reset Stale Entry & Re-Prompt`** (or select **Skygate** in System Settings → Privacy & Security → Accessibility, click **`−`** to remove it, re-add it, and click **Restart Skygate**).
+* **Permissions reset after rebuilding from source:** Sign with a local Apple Development or Developer ID certificate (`CODESIGN_IDENTITY="Apple Development: Your Name" ./scripts/install.sh`) so macOS preserves Accessibility & Microphone trust across builds.
 * **False wakes in a noisy room:** Switch **Voice Wake Sensitivity** to **Strict (`+18 dB / -38 dBFS`)** or toggle **Suppress Wake During System Audio**.
 * **Mic too quiet to wake:** Switch **Voice Wake Sensitivity** to **Quiet Room (`+10 dB / -52 dBFS`)** and check the live dBFS / room-floor readout in the menu.
 * **Skydive UI changed after an OpenAI update:** Click **Advanced & Diagnostics → Dump Skydive UI Tree (AX)** and file an issue with the output.
