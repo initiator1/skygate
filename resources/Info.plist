@@ -6,6 +6,8 @@
     <string>Skygate</string>
     <key>CFBundleExecutable</key>
     <string>Skygate</string>
+    <key>CFBundleIconFile</key>
+    <string>AppIcon</string>
     <key>CFBundleIdentifier</key>
     <string>io.github.initiator1.skygate</string>
     <key>CFBundleName</key>

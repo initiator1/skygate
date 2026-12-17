@@ -345,33 +345,52 @@ static OSStatus hotKeyHandler(EventHandlerCallRef nextHandler, EventRef theEvent
     }
 }
 
+- (NSImage *)menuBarSymbolNamed:(NSString *)symbolName {
+    NSImageSymbolConfiguration *cfg = [NSImageSymbolConfiguration configurationWithPointSize:14.0 weight:NSFontWeightMedium];
+    NSImage *img = [NSImage imageWithSystemSymbolName:symbolName accessibilityDescription:@"Skygate"];
+    if (img) {
+        img = [img imageWithSymbolConfiguration:cfg] ?: img;
+        img.template = YES;
+    }
+    return img;
+}
+
 - (void)updateStatusBarTitleForState:(SGState)state countdown:(double)countdown {
     BOOL compact = [SGPreferences shared].compactMenuBar;
+    NSStatusBarButton *btn = self.statusItem.button;
+    btn.imagePosition = NSImageLeft;
+
     switch (state) {
         case SGStatePaused:
-            self.statusItem.button.title = compact ? @"⏸️" : @"⏸️ Skygate";
+            btn.image = [self menuBarSymbolNamed:@"pause.circle"];
+            btn.title = compact ? @"" : @" Paused";
             self.stateLineItem.title = @"State: Paused (Mic closed)";
             break;
         case SGStateIdleArmed:
-            self.statusItem.button.title = compact ? @"🟢" : @"🟢 Skygate";
+            btn.image = [self menuBarSymbolNamed:@"waveform"];
+            btn.title = compact ? @"" : @" Skygate";
             self.stateLineItem.title = @"State: Armed (Local VAD, $0 burn)";
             break;
         case SGStateWaking:
-            self.statusItem.button.title = compact ? @"🎙️" : @"🎙️ Waking…";
+            btn.image = [self menuBarSymbolNamed:@"mic.fill"];
+            btn.title = compact ? @"" : @" Waking…";
             self.stateLineItem.title = @"State: Waking Skydive + Pre-Roll";
             break;
         case SGStateLiveListening:
-            self.statusItem.button.title = compact ? @"🔵" : @"🔵 Live";
+            btn.image = [self menuBarSymbolNamed:@"waveform.circle.fill"];
+            btn.title = compact ? @"" : @" Live";
             self.stateLineItem.title = @"State: Skydive Live (Listening)";
             break;
         case SGStateLiveWorking:
-            self.statusItem.button.title = compact ? @"⚙️" : @"⚙️ Working";
+            btn.image = [self menuBarSymbolNamed:@"gearshape.fill"];
+            btn.title = compact ? @"" : @" Working";
             self.stateLineItem.title = @"State: Skydive Executing Task";
             break;
         case SGStateAutoStopCountdown:
-            self.statusItem.button.title = compact
-                ? [NSString stringWithFormat:@"⏳%.0f", ceil(countdown)]
-                : [NSString stringWithFormat:@"⏳ Stop %.0fs", ceil(countdown)];
+            btn.image = [self menuBarSymbolNamed:@"timer"];
+            btn.title = compact
+                ? [NSString stringWithFormat:@" %.0f", ceil(countdown)]
+                : [NSString stringWithFormat:@" Stop %.0fs", ceil(countdown)];
             self.stateLineItem.title = [NSString stringWithFormat:@"State: Done — Auto-Stopping in %.1fs (speak to cancel)", countdown];
             break;
     }

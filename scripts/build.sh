@@ -4,8 +4,11 @@ cd "${0:A:h}/.."
 
 APP="build/Skygate.app"
 rm -rf "$APP"
-mkdir -p "$APP/Contents/MacOS"
+mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp resources/Info.plist "$APP/Contents/"
+if [[ -f resources/AppIcon.icns ]]; then
+  cp resources/AppIcon.icns "$APP/Contents/Resources/"
+fi
 
 # Locate Homebrew PortAudio on Apple Silicon or Intel Macs
 if [[ -n "${PORTAUDIO_PREFIX:-}" ]]; then
@@ -36,10 +39,12 @@ xcrun clang -O2 -fobjc-arc -Wall -Werror \
   "$PA/lib/libportaudio.a" \
   -o "$APP/Contents/MacOS/Skygate"
 
-# Default to ad-hoc signing for open-source local builds; pass CODESIGN_IDENTITY for persistent TCC / distribution.
+# Default to ad-hoc signing for open-source local builds; pass CODESIGN_IDENTITY for persistent TCC / Developer ID notarization.
 SIGN_ID="${CODESIGN_IDENTITY:--}"
 if [[ "$SIGN_ID" == "-" ]]; then
   codesign --force --sign - "$APP"
+elif [[ "$SIGN_ID" == "Developer ID Application:"* ]]; then
+  codesign --force --options runtime --timestamp --sign "$SIGN_ID" "$APP"
 else
   codesign --force --timestamp=none --sign "$SIGN_ID" "$APP"
 fi

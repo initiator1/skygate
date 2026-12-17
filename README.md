@@ -1,6 +1,16 @@
-# Skygate
+<p align="center">
+  <img src="resources/icon-256.png" width="128" height="128" alt="Skygate App Icon" />
+</p>
 
-**A lightweight, zero-cost local voice gate & auto-stopper for OpenAI Skydive on macOS.**
+<h1 align="center">Skygate</h1>
+
+<p align="center">
+  <strong>A lightweight, zero-cost local voice gate &amp; auto-stopper for OpenAI Skydive on macOS.</strong>
+</p>
+
+> **Unofficial Utility:** Skygate is an independent, open-source macOS utility and is **not affiliated with, endorsed by, or sponsored by OpenAI**. "OpenAI", "ChatGPT", and "Skydive" are trademarks of their respective owners and are used solely to describe compatibility.
+
+> **Private Environments Only &amp; No Liability:** Skygate listens locally for speech and automatically triggers Skydive on your unlocked Mac. **Use Skygate in private, single-user rooms only** — in a shared office or public space, anyone within earshot of your microphone could wake Skydive and speak commands to your computer. Always pause Skygate (`⌃⌥⇧G`) or lock your Mac when stepping away. Provided **"AS IS"** under the [MIT License](LICENSE) with no warranty or liability for actions performed on your machine.
 
 OpenAI’s **Skydive** streams live 30 FPS desktop video and live microphone audio continuously while active — meaning silent background listening counts directly against your shared ChatGPT Pro / Business usage allowance (and burns workspace credits by the second).
 
@@ -79,12 +89,12 @@ Leave Skydive in standby (or hidden — configure your **Skydive Launch Hotkey**
 
 | Indicator | Meaning |
 | --- | --- |
-| `🟢 Skygate` | Armed locally at **$0 Skydive usage** |
-| `🎙️ Waking…` | Speech detected; buffering pre-roll & waking Skydive |
-| `🔵 Live` | Skydive mic + screen stream active |
-| `⚙️ Working` | Skydive actively executing actions |
-| `⏳ Stop 3s` | Task complete — speak to keep alive, or stay quiet to auto-stop |
-| `⏸️ Skygate` | Paused (`⌃⌥⇧G`); local mic completely closed |
+| `waveform` **Skygate** | Armed locally at **$0 Skydive usage** |
+| `mic.fill` **Waking…** | Speech detected; buffering pre-roll & waking Skydive |
+| `waveform.circle.fill` **Live** | Skydive mic + screen stream active |
+| `gearshape.fill` **Working** | Skydive actively executing actions |
+| `timer` **Stop 3s** | Task complete — speak to keep alive, or stay quiet to auto-stop |
+| `pause.circle` **Paused** | Paused (`⌃⌥⇧G`); local mic completely closed |
 
 ---
 
