@@ -1,0 +1,145 @@
+#import "Preferences.h"
+
+static NSString *const kPrefMicName               = @"preferredMicName";
+static NSString *const kPrefSensitivity           = @"sensitivity";
+static NSString *const kPrefPostActionGrace       = @"postActionGraceSeconds";
+static NSString *const kPrefIdleFallback          = @"idleFallbackSeconds";
+static NSString *const kPrefAutoStopEnabled       = @"autoStopEnabled";
+static NSString *const kPrefPreRollEnabled        = @"preRollEnabled";
+static NSString *const kPrefSuppressOtherMic      = @"suppressWhenOtherMicActive";
+static NSString *const kPrefSuppressSystemAudio   = @"suppressWhenSystemAudioActive";
+static NSString *const kPrefSuppressKeyMode       = @"suppressKeyMode";
+static NSString *const kPrefSkydiveHotkeyPreset   = @"skydiveHotkeyPreset";
+static NSString *const kPrefAllowEscFallback      = @"allowEscFallback";
+static NSString *const kPrefAudioChimesEnabled    = @"audioChimesEnabled";
+static NSString *const kPrefCompactMenuBar        = @"compactMenuBar";
+static NSString *const kPrefReplaySettleDelayMs   = @"replaySettleDelayMs";
+static NSString *const kPrefLifetimeActiveSec     = @"lifetimeActiveSeconds";
+static NSString *const kPrefLifetimeAutoStops     = @"lifetimeAutoStops";
+static NSString *const kPrefLifetimeSavedSec      = @"lifetimeEstimatedSavedSeconds";
+
+@implementation SGPreferences
+
++ (instancetype)shared {
+    static SGPreferences *inst;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        inst = [[SGPreferences alloc] init];
+    });
+    return inst;
+}
+
+- (instancetype)init {
+    self = [super init];
+    if (self) {
+        [[NSUserDefaults standardUserDefaults] registerDefaults:@{
+            kPrefMicName: @"",
+            kPrefSensitivity: @(SGSensitivityNormal),
+            kPrefPostActionGrace: @(3.5),
+            kPrefIdleFallback: @(8.0),
+            kPrefAutoStopEnabled: @YES,
+            kPrefPreRollEnabled: @YES,
+            kPrefSuppressOtherMic: @YES,
+            kPrefSuppressSystemAudio: @NO,
+            kPrefSuppressKeyMode: @(SGSuppressKeyRightOption),
+            kPrefSkydiveHotkeyPreset: @(SGSkydiveHotkeyCtrlSpace),
+            kPrefAllowEscFallback: @YES,
+            kPrefAudioChimesEnabled: @NO,
+            kPrefCompactMenuBar: @NO,
+            kPrefReplaySettleDelayMs: @(120),
+            kPrefLifetimeActiveSec: @(0.0),
+            kPrefLifetimeAutoStops: @(0),
+            kPrefLifetimeSavedSec: @(0.0)
+        }];
+    }
+    return self;
+}
+
+- (NSUserDefaults *)ud { return [NSUserDefaults standardUserDefaults]; }
+
+- (NSString *)preferredMicName { return [self.ud stringForKey:kPrefMicName] ?: @""; }
+- (void)setPreferredMicName:(NSString *)v { [self.ud setObject:(v ?: @"") forKey:kPrefMicName]; }
+
+- (SGSensitivity)sensitivity { return (SGSensitivity)[self.ud integerForKey:kPrefSensitivity]; }
+- (void)setSensitivity:(SGSensitivity)v { [self.ud setInteger:v forKey:kPrefSensitivity]; }
+
+- (double)postActionGraceSeconds { return [self.ud doubleForKey:kPrefPostActionGrace]; }
+- (void)setPostActionGraceSeconds:(double)v { [self.ud setDouble:v forKey:kPrefPostActionGrace]; }
+
+- (double)idleFallbackSeconds { return [self.ud doubleForKey:kPrefIdleFallback]; }
+- (void)setIdleFallbackSeconds:(double)v { [self.ud setDouble:v forKey:kPrefIdleFallback]; }
+
+- (BOOL)autoStopEnabled { return [self.ud boolForKey:kPrefAutoStopEnabled]; }
+- (void)setAutoStopEnabled:(BOOL)v { [self.ud setBool:v forKey:kPrefAutoStopEnabled]; }
+
+- (BOOL)preRollEnabled { return [self.ud boolForKey:kPrefPreRollEnabled]; }
+- (void)setPreRollEnabled:(BOOL)v { [self.ud setBool:v forKey:kPrefPreRollEnabled]; }
+
+- (BOOL)suppressWhenOtherMicActive { return [self.ud boolForKey:kPrefSuppressOtherMic]; }
+- (void)setSuppressWhenOtherMicActive:(BOOL)v { [self.ud setBool:v forKey:kPrefSuppressOtherMic]; }
+
+- (BOOL)suppressWhenSystemAudioActive { return [self.ud boolForKey:kPrefSuppressSystemAudio]; }
+- (void)setSuppressWhenSystemAudioActive:(BOOL)v { [self.ud setBool:v forKey:kPrefSuppressSystemAudio]; }
+
+- (SGSuppressKeyMode)suppressKeyMode { return (SGSuppressKeyMode)[self.ud integerForKey:kPrefSuppressKeyMode]; }
+- (void)setSuppressKeyMode:(SGSuppressKeyMode)v { [self.ud setInteger:v forKey:kPrefSuppressKeyMode]; }
+
+- (SGSkydiveHotkeyPreset)skydiveHotkeyPreset { return (SGSkydiveHotkeyPreset)[self.ud integerForKey:kPrefSkydiveHotkeyPreset]; }
+- (void)setSkydiveHotkeyPreset:(SGSkydiveHotkeyPreset)v { [self.ud setInteger:v forKey:kPrefSkydiveHotkeyPreset]; }
+
+- (BOOL)allowEscFallback { return [self.ud boolForKey:kPrefAllowEscFallback]; }
+- (void)setAllowEscFallback:(BOOL)v { [self.ud setBool:v forKey:kPrefAllowEscFallback]; }
+
+- (BOOL)audioChimesEnabled { return [self.ud boolForKey:kPrefAudioChimesEnabled]; }
+- (void)setAudioChimesEnabled:(BOOL)v { [self.ud setBool:v forKey:kPrefAudioChimesEnabled]; }
+
+- (BOOL)compactMenuBar { return [self.ud boolForKey:kPrefCompactMenuBar]; }
+- (void)setCompactMenuBar:(BOOL)v { [self.ud setBool:v forKey:kPrefCompactMenuBar]; }
+
+- (int)replaySettleDelayMs { return (int)[self.ud integerForKey:kPrefReplaySettleDelayMs]; }
+- (void)setReplaySettleDelayMs:(int)v { [self.ud setInteger:v forKey:kPrefReplaySettleDelayMs]; }
+
+- (double)lifetimeActiveSeconds { return [self.ud doubleForKey:kPrefLifetimeActiveSec]; }
+- (void)setLifetimeActiveSeconds:(double)v { [self.ud setDouble:v forKey:kPrefLifetimeActiveSec]; }
+
+- (NSInteger)lifetimeAutoStops { return [self.ud integerForKey:kPrefLifetimeAutoStops]; }
+- (void)setLifetimeAutoStops:(NSInteger)v { [self.ud setInteger:v forKey:kPrefLifetimeAutoStops]; }
+
+- (double)lifetimeEstimatedSavedSeconds { return [self.ud doubleForKey:kPrefLifetimeSavedSec]; }
+- (void)setLifetimeEstimatedSavedSeconds:(double)v { [self.ud setDouble:v forKey:kPrefLifetimeSavedSec]; }
+
+- (CGKeyCode)skydiveHotkeyKeyCode {
+    return 49; // Space bar across all presets
+}
+
+- (CGEventFlags)skydiveHotkeyFlags {
+    switch (self.skydiveHotkeyPreset) {
+        case SGSkydiveHotkeyCtrlSpace:     return kCGEventFlagMaskControl;
+        case SGSkydiveHotkeyCtrlOptSpace:  return kCGEventFlagMaskControl | kCGEventFlagMaskAlternate;
+        case SGSkydiveHotkeyOptSpace:      return kCGEventFlagMaskAlternate;
+        case SGSkydiveHotkeyCmdShiftSpace: return kCGEventFlagMaskCommand | kCGEventFlagMaskShift;
+    }
+    return kCGEventFlagMaskControl;
+}
+
+- (NSString *)skydiveHotkeyDisplayName {
+    switch (self.skydiveHotkeyPreset) {
+        case SGSkydiveHotkeyCtrlSpace:     return @"Ctrl + Space";
+        case SGSkydiveHotkeyCtrlOptSpace:  return @"Ctrl + Option + Space";
+        case SGSkydiveHotkeyOptSpace:      return @"Option + Space";
+        case SGSkydiveHotkeyCmdShiftSpace: return @"Cmd + Shift + Space";
+    }
+    return @"Ctrl + Space";
+}
+
+- (CGKeyCode)suppressKeyCode {
+    switch (self.suppressKeyMode) {
+        case SGSuppressKeyOff:          return UINT16_MAX;
+        case SGSuppressKeyRightOption:  return 61;
+        case SGSuppressKeyRightCommand: return 54;
+        case SGSuppressKeyFn:           return 63;
+    }
+    return UINT16_MAX;
+}
+
+@end

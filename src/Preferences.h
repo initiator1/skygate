@@ -1,0 +1,53 @@
+#import <Foundation/Foundation.h>
+#import <CoreGraphics/CoreGraphics.h>
+
+typedef NS_ENUM(NSInteger, SGSensitivity) {
+    SGSensitivityQuietRoom = 0, // +10 dB above floor, min -52 dBFS
+    SGSensitivityNormal    = 1, // +14 dB above floor, min -46 dBFS
+    SGSensitivityStrict    = 2  // +18 dB above floor, min -38 dBFS
+};
+
+typedef NS_ENUM(NSInteger, SGSkydiveHotkeyPreset) {
+    SGSkydiveHotkeyCtrlSpace      = 0, // Control + Space (OpenAI default)
+    SGSkydiveHotkeyCtrlOptSpace   = 1, // Control + Option + Space
+    SGSkydiveHotkeyOptSpace       = 2, // Option + Space
+    SGSkydiveHotkeyCmdShiftSpace  = 3  // Command + Shift + Space
+};
+
+typedef NS_ENUM(NSInteger, SGSuppressKeyMode) {
+    SGSuppressKeyOff          = 0,
+    SGSuppressKeyRightOption  = 1, // Keycode 61 (common dictation push-to-talk)
+    SGSuppressKeyRightCommand = 2, // Keycode 54
+    SGSuppressKeyFn           = 3  // Keycode 63
+};
+
+@interface SGPreferences : NSObject
+
++ (instancetype)shared;
+
+@property (nonatomic, copy) NSString *preferredMicName; // Empty string = System Default (Auto)
+@property (nonatomic, assign) SGSensitivity sensitivity;
+@property (nonatomic, assign) double postActionGraceSeconds;
+@property (nonatomic, assign) double idleFallbackSeconds;
+@property (nonatomic, assign) BOOL autoStopEnabled;
+@property (nonatomic, assign) BOOL preRollEnabled;
+@property (nonatomic, assign) BOOL suppressWhenOtherMicActive;
+@property (nonatomic, assign) BOOL suppressWhenSystemAudioActive;
+@property (nonatomic, assign) SGSuppressKeyMode suppressKeyMode;
+@property (nonatomic, assign) SGSkydiveHotkeyPreset skydiveHotkeyPreset;
+@property (nonatomic, assign) BOOL allowEscFallback;
+@property (nonatomic, assign) BOOL audioChimesEnabled;
+@property (nonatomic, assign) BOOL compactMenuBar;
+@property (nonatomic, assign) int replaySettleDelayMs;
+
+// Lifetime persisted stats
+@property (nonatomic, assign) double lifetimeActiveSeconds;
+@property (nonatomic, assign) NSInteger lifetimeAutoStops;
+@property (nonatomic, assign) double lifetimeEstimatedSavedSeconds;
+
+- (CGKeyCode)skydiveHotkeyKeyCode;
+- (CGEventFlags)skydiveHotkeyFlags;
+- (NSString *)skydiveHotkeyDisplayName;
+- (CGKeyCode)suppressKeyCode; // Returns UINT16_MAX when Off
+
+@end

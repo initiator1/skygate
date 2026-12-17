@@ -1,0 +1,27 @@
+name: Build macOS
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install PortAudio
+        run: brew install portaudio
+
+      - name: Build & verify Skygate.app
+        run: ./scripts/build.sh
+
+      - name: Package DMG
+        run: ./scripts/package-dmg.sh
+
+      - name: Upload DMG artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Skygate-macOS
+          path: dist/*.dmg
