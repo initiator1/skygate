@@ -173,12 +173,16 @@ static CGFloat dbToNorm(float db) {
 
 - (void)syncFromPreferences {
     SGPreferences *p = [SGPreferences shared];
-    double minDb = [p effectiveMinThresholdDb];
-    double marginDb = [p effectiveMarginAboveFloorDb];
+    NSString *mic = _audio.activeMicName;
+    double minDb = [p effectiveMinThresholdDbForMic:mic];
+    double marginDb = [p effectiveMarginAboveFloorDbForMic:mic];
     _minSlider.doubleValue = minDb;
     _marginSlider.doubleValue = marginDb;
     _minValLabel.stringValue = [NSString stringWithFormat:@"%.0f dBFS", minDb];
     _marginValLabel.stringValue = [NSString stringWithFormat:@"+%.0f dB", marginDb];
+    if (mic.length > 0) {
+        self.window.title = [NSString stringWithFormat:@"Skygate — Voice Calibration (%@)", mic];
+    }
 }
 
 - (void)showPanel {
@@ -206,8 +210,10 @@ static CGFloat dbToNorm(float db) {
 - (void)tickMeter {
     float rms = _audio.lastRmsDb;
     float flr = _audio.noiseFloorDb;
-    float thr = fmaxf(flr + (float)[[SGPreferences shared] effectiveMarginAboveFloorDb],
-                      (float)[[SGPreferences shared] effectiveMinThresholdDb]);
+    NSString *mic = _audio.activeMicName;
+    SGPreferences *prefs = [SGPreferences shared];
+    float thr = fmaxf(flr + (float)[prefs effectiveMarginAboveFloorDbForMic:mic],
+                      (float)[prefs effectiveMinThresholdDbForMic:mic]);
 
     _meterView.rmsDb = rms;
     _meterView.floorDb = flr;
@@ -242,16 +248,17 @@ static CGFloat dbToNorm(float db) {
                 double idealMargin = fmax(8.0, fmin(20.0, (double)(_calSpeechPeakDb - avgRoom) * 0.45));
 
                 SGPreferences *p = [SGPreferences shared];
-                p.sensitivity = SGSensitivityCustom;
-                p.customMinThresholdDb = round(idealMin);
-                p.customMarginAboveFloorDb = round(idealMargin);
+                [p saveCalibrationMinDb:round(idealMin) marginDb:round(idealMargin) forMic:_audio.activeMicName];
                 [_audio reloadPreferences];
                 [self syncFromPreferences];
                 if (_onUpdate) _onUpdate();
 
                 _statusLabel.stringValue = [NSString stringWithFormat:
-                    @"Calibrated! Room peak %.0f dBFS · Voice %.0f dBFS → Trigger set to %.0f dBFS (+%.0f dB).",
-                    _calRoomPeakDb, _calSpeechPeakDb, p.customMinThresholdDb, p.customMarginAboveFloorDb];
+                    @"Saved for %@! Room peak %.0f dBFS · Voice %.0f dBFS → Trigger %.0f dBFS (+%.0f dB).",
+                    _audio.activeMicName.length ? _audio.activeMicName : @"this mic",
+                    _calRoomPeakDb, _calSpeechPeakDb,
+                    [p effectiveMinThresholdDbForMic:_audio.activeMicName],
+                    [p effectiveMarginAboveFloorDbForMic:_audio.activeMicName]];
             }
         }
     }
@@ -260,9 +267,7 @@ static CGFloat dbToNorm(float db) {
 - (void)onSliderChanged:(id)sender {
     (void)sender;
     SGPreferences *p = [SGPreferences shared];
-    p.sensitivity = SGSensitivityCustom;
-    p.customMinThresholdDb = round(_minSlider.doubleValue);
-    p.customMarginAboveFloorDb = round(_marginSlider.doubleValue);
+    [p saveCalibrationMinDb:round(_minSlider.doubleValue) marginDb:round(_marginSlider.doubleValue) forMic:_audio.activeMicName];
     [_audio reloadPreferences];
     [self syncFromPreferences];
     if (_onUpdate) _onUpdate();

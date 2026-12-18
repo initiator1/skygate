@@ -452,8 +452,9 @@ static BOOL caSelectDefaultInput(AudioDeviceID dev) {
 
 - (void)reloadPreferences {
     SGPreferences *p = [SGPreferences shared];
-    atomic_store_explicit(&_state->minThresholdDb, (float)[p effectiveMinThresholdDb], memory_order_relaxed);
-    atomic_store_explicit(&_state->marginAboveFloorDb, (float)[p effectiveMarginAboveFloorDb], memory_order_relaxed);
+    NSString *mic = self.activeMicName;
+    atomic_store_explicit(&_state->minThresholdDb, (float)[p effectiveMinThresholdDbForMic:mic], memory_order_relaxed);
+    atomic_store_explicit(&_state->marginAboveFloorDb, (float)[p effectiveMarginAboveFloorDbForMic:mic], memory_order_relaxed);
     atomic_store_explicit(&_state->preRollEnabled, p.preRollEnabled, memory_order_relaxed);
 }
 
@@ -577,6 +578,10 @@ static BOOL caSelectDefaultInput(AudioDeviceID dev) {
 
 - (BOOL)startLocalCapture {
     if (_inStream) return YES;
+    // Re-initialize PortAudio on fresh start/unpause so newly plugged-in USB/wireless mics are seen immediately
+    if (_paInitialized && !self.isRoutingToBlackHole) {
+        [self resetPortAudio];
+    }
     if (![self ensurePortAudio]) return NO;
 
     AudioDeviceID caDev = 0;
@@ -641,8 +646,16 @@ static BOOL caSelectDefaultInput(AudioDeviceID dev) {
 
     _capturedInputDeviceID = caDev;
     self.activeMicName = chosen ? [NSString stringWithUTF8String:chosen->name] : @"Unknown";
-    [self logMsg:[NSString stringWithFormat:@"Local VAD & 6s ring buffer active on '%@' (%dch @ %.0fHz, pre-roll=%@)",
-                  self.activeMicName, inCh, fs, [self isBlackHoleInstalled] ? @"BlackHole 2ch ready" : @"direct mode"]];
+    // Apply per-mic calibrated thresholds (if saved for this mic)
+    [self reloadPreferences];
+    SGPreferences *prefs = [SGPreferences shared];
+    NSString *calNote = (prefs.sensitivity == SGSensitivityCustom && [prefs hasCustomCalibrationForMic:self.activeMicName])
+        ? [NSString stringWithFormat:@", calibrated=%.0f dBFS/+%.0f dB",
+           [prefs effectiveMinThresholdDbForMic:self.activeMicName],
+           [prefs effectiveMarginAboveFloorDbForMic:self.activeMicName]]
+        : @"";
+    [self logMsg:[NSString stringWithFormat:@"Local VAD & 6s ring buffer active on '%@' (%dch @ %.0fHz, pre-roll=%@%@)",
+                  self.activeMicName, inCh, fs, [self isBlackHoleInstalled] ? @"BlackHole 2ch ready" : @"direct mode", calNote]];
 
     if (!_pollTimer) {
         __weak typeof(self) weakSelf = self;

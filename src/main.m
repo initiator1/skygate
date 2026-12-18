@@ -502,8 +502,11 @@ static OSStatus hotKeyHandler(EventHandlerCallRef nextHandler, EventRef theEvent
     for (NSMenuItem *it in self.idleMenu.itemArray) {
         it.state = (fabs([it.representedObject doubleValue] - p.idleFallbackSeconds) < 0.05) ? NSControlStateValueOn : NSControlStateValueOff;
     }
-    self.customSensItem.title = [NSString stringWithFormat:@"Custom (+%.0f dB / %.0f dBFS)",
-                                 p.customMarginAboveFloorDb, p.customMinThresholdDb];
+    NSString *activeMic = self.controller.audioEngine.activeMicName;
+    self.customSensItem.title = [NSString stringWithFormat:@"Custom (+%.0f dB / %.0f dBFS%@)",
+                                 [p effectiveMarginAboveFloorDbForMic:activeMic],
+                                 [p effectiveMinThresholdDbForMic:activeMic],
+                                 [p hasCustomCalibrationForMic:activeMic] ? @" · Per-Mic" : @""];
     for (NSMenuItem *it in self.sensMenu.itemArray) {
         if (!it.representedObject) continue;
         it.state = ([it.representedObject integerValue] == p.sensitivity) ? NSControlStateValueOn : NSControlStateValueOff;
@@ -525,8 +528,9 @@ static OSStatus hotKeyHandler(EventHandlerCallRef nextHandler, EventRef theEvent
             self.meterLineItem.title = [NSString stringWithFormat:@"Guarded: %@", ae.suppressionReason];
         } else {
             NSString *tag = ae.isSpeechActive ? @" [SPEECH]" : @"";
-            self.meterLineItem.title = [NSString stringWithFormat:@"Mic (%@): %.1f dBFS | Floor %.1f%@",
-                                        ae.activeMicName, ae.lastRmsDb, ae.noiseFloorDb, tag];
+            NSString *modePrefix = (p.preferredMicName.length == 0) ? @"Auto" : @"Pinned";
+            self.meterLineItem.title = [NSString stringWithFormat:@"Mic (%@: %@): %.1f dBFS | Floor %.1f%@",
+                                        modePrefix, ae.activeMicName, ae.lastRmsDb, ae.noiseFloorDb, tag];
         }
     } else {
         self.meterLineItem.title = @"Mic: Closed (Paused)";

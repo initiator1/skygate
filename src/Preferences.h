@@ -65,6 +65,10 @@ typedef NS_ENUM(NSInteger, SGSuppressKeyMode) {
 - (CGKeyCode)suppressKeyCode; // Returns UINT16_MAX when Off
 - (double)effectiveMinThresholdDb;
 - (double)effectiveMarginAboveFloorDb;
+- (double)effectiveMinThresholdDbForMic:(NSString *)micName;
+- (double)effectiveMarginAboveFloorDbForMic:(NSString *)micName;
+- (BOOL)hasCustomCalibrationForMic:(NSString *)micName;
+- (void)saveCalibrationMinDb:(double)minDb marginDb:(double)marginDb forMic:(NSString *)micName;
 - (void)applySensitivityPreset:(SGSensitivity)preset;
 
 @end

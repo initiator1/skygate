@@ -4,6 +4,7 @@ static NSString *const kPrefMicName               = @"preferredMicName";
 static NSString *const kPrefSensitivity           = @"sensitivity";
 static NSString *const kPrefCustomMinDb           = @"customMinThresholdDb";
 static NSString *const kPrefCustomMarginDb        = @"customMarginAboveFloorDb";
+static NSString *const kPrefPerMicCalibrations    = @"perMicCalibrations";
 static NSString *const kPrefPostActionGrace       = @"postActionGraceSeconds";
 static NSString *const kPrefIdleFallback          = @"idleFallbackSeconds";
 static NSString *const kPrefAutoStopEnabled       = @"autoStopEnabled";
@@ -90,23 +91,63 @@ static NSString *const kPrefLifetimeSavedSec      = @"lifetimeEstimatedSavedSeco
 }
 
 - (double)effectiveMinThresholdDb {
+    return [self effectiveMinThresholdDbForMic:nil];
+}
+
+- (double)effectiveMarginAboveFloorDb {
+    return [self effectiveMarginAboveFloorDbForMic:nil];
+}
+
+- (NSDictionary *)calibrationEntryForMic:(NSString *)micName {
+    if (!micName.length) return nil;
+    NSDictionary *all = [self.ud dictionaryForKey:kPrefPerMicCalibrations];
+    id entry = all[micName];
+    return [entry isKindOfClass:[NSDictionary class]] ? (NSDictionary *)entry : nil;
+}
+
+- (BOOL)hasCustomCalibrationForMic:(NSString *)micName {
+    return [self calibrationEntryForMic:micName] != nil;
+}
+
+- (double)effectiveMinThresholdDbForMic:(NSString *)micName {
     switch (self.sensitivity) {
         case SGSensitivityQuietRoom: return -52.0;
         case SGSensitivityNormal:    return -46.0;
         case SGSensitivityStrict:    return -38.0;
-        case SGSensitivityCustom:    return self.customMinThresholdDb;
+        case SGSensitivityCustom: {
+            NSDictionary *entry = [self calibrationEntryForMic:micName];
+            NSNumber *n = entry[@"minDb"];
+            return n ? n.doubleValue : self.customMinThresholdDb;
+        }
     }
     return -46.0;
 }
 
-- (double)effectiveMarginAboveFloorDb {
+- (double)effectiveMarginAboveFloorDbForMic:(NSString *)micName {
     switch (self.sensitivity) {
         case SGSensitivityQuietRoom: return 10.0;
         case SGSensitivityNormal:    return 14.0;
         case SGSensitivityStrict:    return 18.0;
-        case SGSensitivityCustom:    return self.customMarginAboveFloorDb;
+        case SGSensitivityCustom: {
+            NSDictionary *entry = [self calibrationEntryForMic:micName];
+            NSNumber *n = entry[@"marginDb"];
+            return n ? n.doubleValue : self.customMarginAboveFloorDb;
+        }
     }
     return 14.0;
+}
+
+- (void)saveCalibrationMinDb:(double)minDb marginDb:(double)marginDb forMic:(NSString *)micName {
+    double cMin = fmax(-65.0, fmin(-20.0, minDb));
+    double cMargin = fmax(6.0, fmin(24.0, marginDb));
+    self.sensitivity = SGSensitivityCustom;
+    self.customMinThresholdDb = cMin;
+    self.customMarginAboveFloorDb = cMargin;
+    if (micName.length > 0) {
+        NSMutableDictionary *all = [[self.ud dictionaryForKey:kPrefPerMicCalibrations] mutableCopy] ?: [NSMutableDictionary dictionary];
+        all[micName] = @{ @"minDb": @(cMin), @"marginDb": @(cMargin) };
+        [self.ud setObject:all forKey:kPrefPerMicCalibrations];
+    }
 }
 
 - (void)applySensitivityPreset:(SGSensitivity)preset {
