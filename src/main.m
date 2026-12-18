@@ -82,7 +82,7 @@ static OSStatus hotKeyHandler(EventHandlerCallRef nextHandler, EventRef theEvent
 
     [self setupStatusItem];
     [self registerGlobalPauseHotkey];
-    [self appendLog:@"Skygate v0.2.1 launched"];
+    [self appendLog:@"Skygate v0.2.2 launched"];
 
     __weak typeof(self) weakSelf = self;
     [NSWorkspace.sharedWorkspace.notificationCenter addObserverForName:NSWorkspaceWillSleepNotification
