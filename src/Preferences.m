@@ -19,6 +19,7 @@ static NSString *const kPrefCustomHotkeyLabel     = @"customHotkeyLabel";
 static NSString *const kPrefWakeMode              = @"wakeMode";
 static NSString *const kPrefWakeWordPhrase        = @"wakeWordPhrase";
 static NSString *const kPrefAllowEscFallback      = @"allowEscFallback";
+static NSString *const kPrefAutoContinueUsage     = @"autoContinueUsagePrompt";
 static NSString *const kPrefAudioChimesEnabled    = @"audioChimesEnabled";
 static NSString *const kPrefCompactMenuBar        = @"compactMenuBar";
 static NSString *const kPrefReplaySettleDelayMs   = @"replaySettleDelayMs";
@@ -60,6 +61,7 @@ static NSString *const kPrefLifetimeSavedSec      = @"lifetimeEstimatedSavedSeco
             kPrefWakeMode: @(SGWakeModeAnySpeech),
             kPrefWakeWordPhrase: @"Skydive",
             kPrefAllowEscFallback: @YES,
+            kPrefAutoContinueUsage: @YES,
             kPrefAudioChimesEnabled: @NO,
             kPrefCompactMenuBar: @NO,
             kPrefReplaySettleDelayMs: @(120),
@@ -213,6 +215,9 @@ static NSString *const kPrefLifetimeSavedSec      = @"lifetimeEstimatedSavedSeco
 
 - (BOOL)allowEscFallback { return [self.ud boolForKey:kPrefAllowEscFallback]; }
 - (void)setAllowEscFallback:(BOOL)v { [self.ud setBool:v forKey:kPrefAllowEscFallback]; }
+
+- (BOOL)autoContinueUsagePrompt { return [self.ud boolForKey:kPrefAutoContinueUsage]; }
+- (void)setAutoContinueUsagePrompt:(BOOL)v { [self.ud setBool:v forKey:kPrefAutoContinueUsage]; }
 
 - (BOOL)audioChimesEnabled { return [self.ud boolForKey:kPrefAudioChimesEnabled]; }
 - (void)setAudioChimesEnabled:(BOOL)v { [self.ud setBool:v forKey:kPrefAudioChimesEnabled]; }

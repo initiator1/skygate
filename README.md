@@ -83,7 +83,7 @@ brew install --cask initiator1/tap/skygate
 ```
 
 **Option C — Direct DMG Download:**
-1. Download **`Skygate-0.2.3.dmg`** from [GitHub Releases](https://github.com/initiator1/skygate/releases/latest).
+1. Download **`Skygate-0.2.4.dmg`** from [GitHub Releases](https://github.com/initiator1/skygate/releases/latest).
 2. Drag **Skygate** into **Applications** and open it.
 
 **Option D — Build from Source** *(requires Xcode Command Line Tools + Homebrew)*:

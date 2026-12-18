@@ -41,6 +41,7 @@ static NSString *formatDuration(double sec) {
 @property (nonatomic, strong) NSMenu *suppressKeyMenu;
 
 @property (nonatomic, strong) NSMenuItem *preRollToggleItem;
+@property (nonatomic, strong) NSMenuItem *autoContinueUsageItem;
 @property (nonatomic, strong) NSMenuItem *otherMicGuardItem;
 @property (nonatomic, strong) NSMenuItem *ignoredAppsParentItem;
 @property (nonatomic, strong) NSMenu *ignoredAppsMenu;
@@ -89,7 +90,7 @@ static OSStatus hotKeyHandler(EventHandlerCallRef nextHandler, EventRef theEvent
 
     [self setupStatusItem];
     [self registerGlobalPauseHotkey];
-    [self appendLog:@"Skygate v0.2.3 launched"];
+    [self appendLog:@"Skygate v0.2.4 launched"];
 
     __weak typeof(self) weakSelf = self;
     [NSWorkspace.sharedWorkspace.notificationCenter addObserverForName:NSWorkspaceWillSleepNotification
@@ -328,6 +329,10 @@ static OSStatus hotKeyHandler(EventHandlerCallRef nextHandler, EventRef theEvent
     self.preRollToggleItem.target = self;
     [menu addItem:self.preRollToggleItem];
 
+    self.autoContinueUsageItem = [[NSMenuItem alloc] initWithTitle:@"Auto-Click Usage 'Continue' Banner" action:@selector(onToggleAutoContinueUsage:) keyEquivalent:@""];
+    self.autoContinueUsageItem.target = self;
+    [menu addItem:self.autoContinueUsageItem];
+
     self.otherMicGuardItem = [[NSMenuItem alloc] initWithTitle:@"Auto-Pause During Calls & Dictation" action:@selector(onToggleOtherMicGuard:) keyEquivalent:@""];
     self.otherMicGuardItem.target = self;
     [menu addItem:self.otherMicGuardItem];
@@ -557,6 +562,7 @@ static OSStatus hotKeyHandler(EventHandlerCallRef nextHandler, EventRef theEvent
 
     self.preRollToggleItem.state = p.preRollEnabled ? NSControlStateValueOn : NSControlStateValueOff;
     self.preRollToggleItem.enabled = [self.controller.audioEngine isBlackHoleInstalled];
+    self.autoContinueUsageItem.state = p.autoContinueUsagePrompt ? NSControlStateValueOn : NSControlStateValueOff;
     self.otherMicGuardItem.state = p.suppressWhenOtherMicActive ? NSControlStateValueOn : NSControlStateValueOff;
     self.sysAudioGuardItem.state = p.suppressWhenSystemAudioActive ? NSControlStateValueOn : NSControlStateValueOff;
     self.chimesToggleItem.state  = p.audioChimesEnabled ? NSControlStateValueOn : NSControlStateValueOff;
@@ -1085,6 +1091,14 @@ static NSString *formatHotkeyLabel(CGEventFlags flags, unsigned short keyCode, N
     (void)sender;
     [SGPreferences shared].preRollEnabled = ![SGPreferences shared].preRollEnabled;
     [self.controller.audioEngine reloadPreferences];
+    [self syncMenuState];
+}
+
+- (void)onToggleAutoContinueUsage:(id)sender {
+    (void)sender;
+    SGPreferences *p = [SGPreferences shared];
+    p.autoContinueUsagePrompt = !p.autoContinueUsagePrompt;
+    [self appendLog:[NSString stringWithFormat:@"Auto-Click Usage 'Continue' Banner: %@", p.autoContinueUsagePrompt ? @"ON" : @"OFF"]];
     [self syncMenuState];
 }
 

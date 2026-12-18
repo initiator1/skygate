@@ -50,6 +50,7 @@ typedef NS_ENUM(NSInteger, SGSuppressKeyMode) {
 @property (nonatomic, assign) SGWakeMode wakeMode;
 @property (nonatomic, copy) NSString *wakeWordPhrase;
 @property (nonatomic, assign) BOOL allowEscFallback;
+@property (nonatomic, assign) BOOL autoContinueUsagePrompt;
 @property (nonatomic, assign) BOOL audioChimesEnabled;
 @property (nonatomic, assign) BOOL compactMenuBar;
 @property (nonatomic, assign) int replaySettleDelayMs;

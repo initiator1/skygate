@@ -29,6 +29,7 @@ static NSTimeInterval sgNow(void) {
     NSTimeInterval _lastSkydiveOutputAt;
     NSTimeInterval _countdownTargetAt;
     NSTimeInterval _lastStopSentAt;
+    NSTimeInterval _lastUsageContinueAt;
     NSTimeInterval _turnSpeechSeconds;
     BOOL _sawActionInSession;
     BOOL _sawSkydiveVoiceInSession;
@@ -366,6 +367,9 @@ static NSTimeInterval sgNow(void) {
             [_audio releaseBlackHoleRoute];
             [self transitionTo:SGStateIdleArmed countdown:0];
             [self logMsg:@"Adopted Skydive session returned to $0 standby"];
+        } else if (_state == SGStateLiveListening || _state == SGStateLiveWorking) {
+            // If Skydive popped a mid-session "Paused · XX% of weekly limit left [Continue]" banner, auto-continue
+            [self tryPressSkydiveUsageContinueButton];
         }
     }
 
@@ -374,10 +378,21 @@ static NSTimeInterval sgNow(void) {
         _turnSpeechSeconds += 0.15;
     }
 
-    // 1. Wake timeout safeguard (e.g. if OpenAI's 50% usage confirmation banner paused startup)
+    // 1. Wake timeout safeguard + auto-click usage "Continue" banner if OpenAI paused startup
     if (_state == SGStateWaking) {
-        if (t - _wakeRequestedAt > 8.0) {
-            [self logMsg:@"Wake timed out after 8s (usage prompt or Skydive unavailable) -> releasing route"];
+        if ([self tryPressSkydiveUsageContinueButton]) {
+            __weak typeof(self) weakSelf = self;
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(450 * NSEC_PER_MSEC)), dispatch_get_main_queue(), ^{
+                __strong typeof(weakSelf) s = weakSelf;
+                if (!s || s.state != SGStateWaking) return;
+                if ([s tryPressSkydiveAXButtonMatching:@[@"speak to skydive", @"speak"]]) {
+                    [s logMsg:@"Followed usage Continue with 'Speak to Skydive' AX button press"];
+                }
+            });
+        }
+        NSTimeInterval wakeBudget = (t - _lastUsageContinueAt < 4.0) ? 10.0 : 8.0;
+        if (t - _wakeRequestedAt > wakeBudget) {
+            [self logMsg:@"Wake timed out (usage prompt or Skydive unavailable) -> releasing route"];
             _weTriggeredThisSession = NO;
             _wakeRequestedAt = 0;
             _turnSpeechSeconds = 0;
@@ -559,6 +574,20 @@ static NSTimeInterval sgNow(void) {
     [self playCueNamed:@"Tink"];
     [self transitionTo:SGStateWaking countdown:0];
 
+    // 0. If Skydive is sitting paused behind OpenAI's usage limit banner ("Paused · XX% ... [Continue]"),
+    // auto-click Continue first so it immediately resumes instead of silently ignoring speech.
+    if ([self tryPressSkydiveUsageContinueButton]) {
+        __weak typeof(self) weakSelf = self;
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(450 * NSEC_PER_MSEC)), dispatch_get_main_queue(), ^{
+            __strong typeof(weakSelf) s = weakSelf;
+            if (!s || s.state != SGStateWaking) return;
+            if ([s tryPressSkydiveAXButtonMatching:@[@"speak to skydive", @"speak"]]) {
+                [s logMsg:@"Followed usage Continue with 'Speak to Skydive' AX button press"];
+            }
+        });
+        return;
+    }
+
     // 1. If Skydive Launcher is already onscreen in standby, directly press "Speak to Skydive"
     if ([self tryPressSkydiveAXButtonMatching:@[@"speak to skydive", @"speak", @"start voice"]]) {
         [self logMsg:@"Woke Skydive directly via 'Speak to Skydive' AX button"];
@@ -702,6 +731,78 @@ static void walkAXTree(AXUIElementRef elem, int depth, NSMutableString *out,
 - (BOOL)isSkydiveLiveViaAX {
     if ([self isSkydiveStandbyViaAX]) return NO;
     return [self hasSkydiveAXButtonMatching:@[@"stop skydive", @"expand voice input", @"mute microphone", @"unmute microphone"]];
+}
+
+static void findUsageContinueInTree(AXUIElementRef elem, int depth, BOOL *sawUsageText, AXUIElementRef *continueBtnOut) {
+    if (!elem || depth > 10) return;
+
+    NSString *role = axStringAttr(elem, kAXRoleAttribute) ?: @"";
+    NSString *title = axStringAttr(elem, kAXTitleAttribute) ?: @"";
+    NSString *desc = axStringAttr(elem, kAXDescriptionAttribute) ?: @"";
+    NSString *val = axStringAttr(elem, kAXValueAttribute) ?: @"";
+    NSString *help = axStringAttr(elem, kAXHelpAttribute) ?: @"";
+
+    if ([role isEqualToString:@"AXStaticText"]) {
+        NSString *combined = [[NSString stringWithFormat:@"%@ %@ %@ %@", title, desc, val, help] lowercaseString];
+        if ([combined containsString:@"paused"] ||
+            [combined containsString:@"limit"] ||
+            [combined containsString:@"usage"]) {
+            *sawUsageText = YES;
+        }
+    } else if ([role isEqualToString:@"AXButton"] && continueBtnOut && !(*continueBtnOut)) {
+        NSString *label = [[NSString stringWithFormat:@"%@ %@", title, desc] lowercaseString];
+        if ([label containsString:@"continue"]) {
+            *continueBtnOut = (AXUIElementRef)CFRetain(elem);
+        }
+    }
+
+    CFTypeRef children = NULL;
+    if (AXUIElementCopyAttributeValue(elem, kAXChildrenAttribute, &children) == kAXErrorSuccess && children) {
+        if (CFGetTypeID(children) == CFArrayGetTypeID()) {
+            NSArray *arr = CFBridgingRelease(children);
+            for (id child in arr) {
+                findUsageContinueInTree((__bridge AXUIElementRef)child, depth + 1, sawUsageText, continueBtnOut);
+            }
+        } else {
+            CFRelease(children);
+        }
+    }
+}
+
+- (BOOL)tryPressSkydiveUsageContinueButton {
+    if (![SGPreferences shared].autoContinueUsagePrompt) return NO;
+    if (!AXIsProcessTrusted()) return NO;
+    NSTimeInterval now = sgNow();
+    if (now - _lastUsageContinueAt < 1.2) return NO;
+
+    pid_t pid = [self findSkydivePid];
+    if (pid <= 0) return NO;
+
+    AXUIElementRef app = AXUIElementCreateApplication(pid);
+    CFTypeRef wins = NULL;
+    BOOL pressed = NO;
+    if (AXUIElementCopyAttributeValue(app, kAXWindowsAttribute, &wins) == kAXErrorSuccess && wins) {
+        NSArray *winArr = CFBridgingRelease(wins);
+        for (id w in winArr) {
+            BOOL sawUsageText = NO;
+            AXUIElementRef continueBtn = NULL;
+            findUsageContinueInTree((__bridge AXUIElementRef)w, 0, &sawUsageText, &continueBtn);
+            if (sawUsageText && continueBtn) {
+                AXError err = AXUIElementPerformAction(continueBtn, kAXPressAction);
+                CFRelease(continueBtn);
+                if (err == kAXErrorSuccess) {
+                    _lastUsageContinueAt = now;
+                    [self logMsg:@"Auto-clicked Skydive usage banner 'Continue' button"];
+                    pressed = YES;
+                    break;
+                }
+            } else if (continueBtn) {
+                CFRelease(continueBtn);
+            }
+        }
+    }
+    CFRelease(app);
+    return pressed;
 }
 
 - (BOOL)tryPressSkydiveAXButtonMatching:(NSArray<NSString *> *)keywords {
