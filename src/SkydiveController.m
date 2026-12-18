@@ -29,6 +29,7 @@ static NSTimeInterval sgNow(void) {
     NSTimeInterval _lastSkydiveOutputAt;
     NSTimeInterval _countdownTargetAt;
     NSTimeInterval _lastStopSentAt;
+    NSTimeInterval _turnSpeechSeconds;
     BOOL _sawActionInSession;
     BOOL _sawSkydiveVoiceInSession;
     int _stopAttemptsInSession;
@@ -135,6 +136,7 @@ static NSTimeInterval sgNow(void) {
         _activeMicStreamKey = nil;
         _activeVideoStreamKey = nil;
         _countdownTargetAt = 0;
+        _turnSpeechSeconds = 0;
         [self transitionTo:SGStatePaused countdown:0];
         [self logMsg:@"Skygate paused (local mic closed)"];
     } else {
@@ -228,6 +230,9 @@ static NSTimeInterval sgNow(void) {
             _lastSkydiveActionAt = 0;
             _lastSkydiveOutputAt = 0;
             _countdownTargetAt = 0;
+            if (!_weTriggeredThisSession) {
+                _turnSpeechSeconds = 2.0; // external/manual launch: allow full initial think budget
+            }
 
             double wakeMs = (_wakeRequestedAt > 0 && t - _wakeRequestedAt < 10.0) ? (t - _wakeRequestedAt) * 1000.0 : -1.0;
             if (wakeMs >= 0) {
@@ -252,6 +257,7 @@ static NSTimeInterval sgNow(void) {
             _weTriggeredThisSession = NO;
             _wakeRequestedAt = 0;
             _countdownTargetAt = 0;
+            _turnSpeechSeconds = 0;
             [_audio releaseBlackHoleRoute];
             [self transitionTo:SGStateIdleArmed countdown:0];
             [self logMsg:[NSString stringWithFormat:@"Skydive mic stream stopped (key=%@) -> back to $0 Idle", key]];
@@ -312,6 +318,7 @@ static NSTimeInterval sgNow(void) {
             _sawActionInSession = NO;
             _sawSkydiveVoiceInSession = NO;
             _stopAttemptsInSession = 0;
+            _turnSpeechSeconds = 2.0; // adopted external session: allow full initial think budget
             [self logMsg:@"Adopted already-active Skydive session via AX -> Auto-Stop armed"];
             [self transitionTo:SGStateLiveListening countdown:0];
         } else if (!axLive && (axStandby || ![_audio isReplaydReadingInput]) &&
@@ -323,10 +330,16 @@ static NSTimeInterval sgNow(void) {
             }
             _activeMicStreamKey = nil;
             _countdownTargetAt = 0;
+            _turnSpeechSeconds = 0;
             [_audio releaseBlackHoleRoute];
             [self transitionTo:SGStateIdleArmed countdown:0];
             [self logMsg:@"Adopted Skydive session returned to $0 standby"];
         }
+    }
+
+    // Track total user speech duration for the current wake/turn (including during Skydive's 1.2s spin-up)
+    if (_audio.isSpeechActive && (_state == SGStateWaking || _activeMicStreamKey != nil)) {
+        _turnSpeechSeconds += 0.15;
     }
 
     // 1. Wake timeout safeguard (e.g. if OpenAI's 50% usage confirmation banner paused startup)
@@ -335,6 +348,7 @@ static NSTimeInterval sgNow(void) {
             [self logMsg:@"Wake timed out after 8s (usage prompt or Skydive unavailable) -> releasing route"];
             _weTriggeredThisSession = NO;
             _wakeRequestedAt = 0;
+            _turnSpeechSeconds = 0;
             [_audio releaseBlackHoleRoute];
             [self transitionTo:SGStateIdleArmed countdown:0];
         }
@@ -403,10 +417,10 @@ static NSTimeInterval sgNow(void) {
     // 6. Voice-only / stuck-Working / idle fallback auto-stop
     if (prefs.autoStopEnabled && _activeMicStreamKey &&
         (_state == SGStateLiveListening || _state == SGStateLiveWorking)) {
-        // Keep refreshing speech activity while BlackHole is still delivering buffered pre-roll speech
-        // (capped at 15s from session start so a noisy room can never pin ReplayCatchup forever).
-        if (_audio.outputMode == SGOutputModeReplayCatchup && (t - _sessionStartedAt) < 15.0) {
-            _lastUserSpeechAt = MAX(_lastUserSpeechAt, t);
+        // Give BlackHole's buffered pre-roll up to 3s to finish delivering before evaluating idle timeout,
+        // without artificially bumping _lastUserSpeechAt (steady ambient noise like a desk treadmill
+        // must never keep a false wake alive for 15s + 16s).
+        if (_audio.outputMode == SGOutputModeReplayCatchup && (t - _sessionStartedAt) < 3.0) {
             return;
         }
 
@@ -419,14 +433,20 @@ static NSTimeInterval sgNow(void) {
             [self logMsg:@"Skydive finished speaking -> starting auto-stop countdown"];
             [self transitionTo:SGStateAutoStopCountdown countdown:prefs.postActionGraceSeconds];
         } else if (prefs.idleFallbackSeconds > 0) {
-            // Give Skydive extra cloud think time (16s) before its first action or reply in a session
-            // so multi-sentence questions aren't cut off mid-thought; keep 8s fallback after actions.
-            NSTimeInterval idleBudget = (!_sawActionInSession && !_sawSkydiveVoiceInSession)
-                ? MAX(prefs.idleFallbackSeconds, 16.0)
-                : prefs.idleFallbackSeconds;
+            // Before Skydive's first action or voice reply:
+            // - Real spoken commands (>= 0.55s of speech) get 16s of cloud think time.
+            // - Quick accidental bumps, taps, or coughs (< 0.55s) fast-abort in 6s instead of burning 30s+.
+            NSTimeInterval idleBudget;
+            if (!_sawActionInSession && !_sawSkydiveVoiceInSession) {
+                idleBudget = (_turnSpeechSeconds >= 0.55)
+                    ? MAX(prefs.idleFallbackSeconds, 16.0)
+                    : MIN(prefs.idleFallbackSeconds, 6.0);
+            } else {
+                idleBudget = prefs.idleFallbackSeconds;
+            }
             if ((t - lastActivity) >= idleBudget) {
                 _countdownTargetAt = t + 0.5;
-                [self logMsg:[NSString stringWithFormat:@"Idle for %.0fs with no speech/actions -> auto-stopping", idleBudget]];
+                [self logMsg:[NSString stringWithFormat:@"Idle for %.0fs (speech=%.2fs) with no actions -> auto-stopping", idleBudget, _turnSpeechSeconds]];
                 [self transitionTo:SGStateAutoStopCountdown countdown:0.5];
             }
         }
@@ -508,6 +528,7 @@ static NSTimeInterval sgNow(void) {
     _weTriggeredThisSession = YES;
     _hasStartedReplayForSession = NO;
     _wakeRequestedAt = sgNow();
+    _turnSpeechSeconds = 0.15; // onset frame that triggered wake
     [self playCueNamed:@"Tink"];
     [self transitionTo:SGStateWaking countdown:0];
 

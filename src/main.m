@@ -16,6 +16,7 @@ static NSString *formatDuration(double sec) {
 
 @interface SGAppDelegate : NSObject <NSApplicationDelegate, SGSkydiveControllerDelegate, NSMenuDelegate>
 @property (nonatomic, strong) NSStatusItem *statusItem;
+@property (nonatomic, strong) NSMenu *statusMenu;
 @property (nonatomic, strong) SGSkydiveController *controller;
 
 @property (nonatomic, strong) NSMenuItem *stateLineItem;
@@ -173,7 +174,7 @@ static OSStatus hotKeyHandler(EventHandlerCallRef nextHandler, EventRef theEvent
     [menu addItem:[NSMenuItem separatorItem]];
 
     // Primary Control
-    self.pauseItem = [[NSMenuItem alloc] initWithTitle:@"Pause Skygate  (⌃⌥⇧G)" action:@selector(onTogglePause:) keyEquivalent:@""];
+    self.pauseItem = [[NSMenuItem alloc] initWithTitle:@"Pause Skygate  (⌃⌥⇧G · Right-Click)" action:@selector(onTogglePause:) keyEquivalent:@""];
     self.pauseItem.target = self;
     [menu addItem:self.pauseItem];
 
@@ -381,8 +382,25 @@ static OSStatus hotKeyHandler(EventHandlerCallRef nextHandler, EventRef theEvent
     quit.target = self;
     [menu addItem:quit];
 
-    self.statusItem.menu = menu;
+    self.statusMenu = menu;
+    self.statusItem.button.target = self;
+    self.statusItem.button.action = @selector(onStatusItemClicked:);
+    [self.statusItem.button sendActionOn:(NSEventMaskLeftMouseUp | NSEventMaskRightMouseUp)];
+    self.statusItem.button.toolTip = @"Skygate — Left-click for menu, Right-click or Option-click to Pause/Resume";
     [self syncMenuState];
+}
+
+- (void)onStatusItemClicked:(id)sender {
+    (void)sender;
+    NSEvent *ev = NSApp.currentEvent;
+    BOOL isRightClick = (ev.type == NSEventTypeRightMouseUp);
+    BOOL isOptionClick = ((ev.modifierFlags & NSEventModifierFlagOption) != 0);
+    if (isRightClick || isOptionClick) {
+        [self onTogglePause:nil];
+        return;
+    }
+    self.statusItem.menu = self.statusMenu;
+    [self.statusItem.button performClick:nil];
 }
 
 - (void)rebuildMicMenu {
@@ -466,8 +484,8 @@ static OSStatus hotKeyHandler(EventHandlerCallRef nextHandler, EventRef theEvent
     [self rebuildMicMenu];
 
     self.pauseItem.title = (self.controller.state == SGStatePaused)
-        ? @"Resume Skygate  (⌃⌥⇧G)"
-        : @"Pause Skygate  (⌃⌥⇧G)";
+        ? @"Resume Skygate  (⌃⌥⇧G · Right-Click)"
+        : @"Pause Skygate  (⌃⌥⇧G · Right-Click)";
 
     self.preRollToggleItem.state = p.preRollEnabled ? NSControlStateValueOn : NSControlStateValueOff;
     self.preRollToggleItem.enabled = [self.controller.audioEngine isBlackHoleInstalled];
@@ -562,6 +580,11 @@ static OSStatus hotKeyHandler(EventHandlerCallRef nextHandler, EventRef theEvent
 - (void)menuWillOpen:(NSMenu *)menu {
     (void)menu;
     [self syncMenuState];
+}
+
+- (void)menuDidClose:(NSMenu *)menu {
+    (void)menu;
+    self.statusItem.menu = nil;
 }
 
 #pragma mark - Actions
