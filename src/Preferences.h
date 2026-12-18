@@ -53,6 +53,7 @@ typedef NS_ENUM(NSInteger, SGSuppressKeyMode) {
 @property (nonatomic, assign) BOOL audioChimesEnabled;
 @property (nonatomic, assign) BOOL compactMenuBar;
 @property (nonatomic, assign) int replaySettleDelayMs;
+@property (nonatomic, copy) NSArray<NSString *> *ignoredMicGuardApps;
 
 // Lifetime persisted stats
 @property (nonatomic, assign) double lifetimeActiveSeconds;
@@ -70,5 +71,8 @@ typedef NS_ENUM(NSInteger, SGSuppressKeyMode) {
 - (BOOL)hasCustomCalibrationForMic:(NSString *)micName;
 - (void)saveCalibrationMinDb:(double)minDb marginDb:(double)marginDb forMic:(NSString *)micName;
 - (void)applySensitivityPreset:(SGSensitivity)preset;
+- (BOOL)isMicGuardAppIgnored:(NSString *)appName;
+- (void)addIgnoredMicGuardApp:(NSString *)appName;
+- (void)removeIgnoredMicGuardApp:(NSString *)appName;
 
 @end

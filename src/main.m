@@ -6,6 +6,7 @@
 #import "Preferences.h"
 #import "SkydiveController.h"
 #import "CalibrationPanel.h"
+#import "StatusToast.h"
 #include <sys/file.h>
 
 static NSString *formatDuration(double sec) {
@@ -22,6 +23,7 @@ static NSString *formatDuration(double sec) {
 @property (nonatomic, strong) NSMenuItem *stateLineItem;
 @property (nonatomic, strong) NSMenuItem *meterLineItem;
 @property (nonatomic, strong) NSMenuItem *statsLineItem;
+@property (nonatomic, strong) NSMenuItem *allowGuardedAppItem;
 @property (nonatomic, strong) NSMenuItem *axStatusItem;
 @property (nonatomic, strong) NSMenuItem *preRollStatusItem;
 @property (nonatomic, strong) NSMenuItem *skydiveStatusItem;
@@ -40,6 +42,8 @@ static NSString *formatDuration(double sec) {
 
 @property (nonatomic, strong) NSMenuItem *preRollToggleItem;
 @property (nonatomic, strong) NSMenuItem *otherMicGuardItem;
+@property (nonatomic, strong) NSMenuItem *ignoredAppsParentItem;
+@property (nonatomic, strong) NSMenu *ignoredAppsMenu;
 @property (nonatomic, strong) NSMenuItem *sysAudioGuardItem;
 @property (nonatomic, strong) NSMenuItem *chimesToggleItem;
 @property (nonatomic, strong) NSMenuItem *compactToggleItem;
@@ -47,6 +51,7 @@ static NSString *formatDuration(double sec) {
 @property (nonatomic, strong) NSMenuItem *escFallbackItem;
 @property (nonatomic, strong) NSMenuItem *customSensItem;
 @property (nonatomic, strong) SGCalibrationPanelController *calibrationPanel;
+@property (nonatomic, strong) SGStatusToast *statusToast;
 
 @property (nonatomic, strong) NSString *logFilePath;
 @property (nonatomic, strong) NSString *axDumpPath;
@@ -80,10 +85,11 @@ static OSStatus hotKeyHandler(EventHandlerCallRef nextHandler, EventRef theEvent
 
     self.controller = [[SGSkydiveController alloc] init];
     self.controller.delegate = self;
+    self.statusToast = [[SGStatusToast alloc] init];
 
     [self setupStatusItem];
     [self registerGlobalPauseHotkey];
-    [self appendLog:@"Skygate v0.2.2 launched"];
+    [self appendLog:@"Skygate v0.2.3 launched"];
 
     __weak typeof(self) weakSelf = self;
     [NSWorkspace.sharedWorkspace.notificationCenter addObserverForName:NSWorkspaceWillSleepNotification
@@ -101,6 +107,9 @@ static OSStatus hotKeyHandler(EventHandlerCallRef nextHandler, EventRef theEvent
                 [weakSelf appendLog:[NSString stringWithFormat:@"AXIsProcessTrusted = %@, BlackHole = %@",
                                      [weakSelf.controller isAccessibilityTrusted] ? @"YES" : @"NO",
                                      [weakSelf.controller.audioEngine isBlackHoleInstalled] ? @"YES" : @"NO"]];
+                dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(350 * NSEC_PER_MSEC)), dispatch_get_main_queue(), ^{
+                    [weakSelf showBlockerHeadsUpIncludeClosedSkydive:NO];
+                });
             } else {
                 [weakSelf appendLog:@"Microphone permission denied — enable Skygate in System Settings > Privacy & Security > Microphone"];
                 weakSelf.statusItem.button.title = @"⚠️ Mic";
@@ -156,6 +165,11 @@ static OSStatus hotKeyHandler(EventHandlerCallRef nextHandler, EventRef theEvent
     self.statsLineItem.enabled = NO;
     [menu addItem:self.statsLineItem];
 
+    self.allowGuardedAppItem = [[NSMenuItem alloc] initWithTitle:@"Allow Wake While App Uses Mic" action:@selector(onAllowGuardedApp:) keyEquivalent:@""];
+    self.allowGuardedAppItem.target = self;
+    self.allowGuardedAppItem.hidden = YES;
+    [menu addItem:self.allowGuardedAppItem];
+
     [menu addItem:[NSMenuItem separatorItem]];
 
     // Setup / Health Checklist
@@ -167,7 +181,8 @@ static OSStatus hotKeyHandler(EventHandlerCallRef nextHandler, EventRef theEvent
     self.preRollStatusItem.target = self;
     [menu addItem:self.preRollStatusItem];
 
-    self.skydiveStatusItem = [[NSMenuItem alloc] initWithTitle:@"Skydive: Checking..." action:nil keyEquivalent:@""];
+    self.skydiveStatusItem = [[NSMenuItem alloc] initWithTitle:@"Skydive: Checking..." action:@selector(onLaunchSkydive:) keyEquivalent:@""];
+    self.skydiveStatusItem.target = self;
     self.skydiveStatusItem.enabled = NO;
     [menu addItem:self.skydiveStatusItem];
 
@@ -317,6 +332,12 @@ static OSStatus hotKeyHandler(EventHandlerCallRef nextHandler, EventRef theEvent
     self.otherMicGuardItem.target = self;
     [menu addItem:self.otherMicGuardItem];
 
+    self.ignoredAppsParentItem = [[NSMenuItem alloc] initWithTitle:@"Allowed Mic-Guard Apps" action:nil keyEquivalent:@""];
+    self.ignoredAppsMenu = [[NSMenu alloc] init];
+    self.ignoredAppsParentItem.submenu = self.ignoredAppsMenu;
+    self.ignoredAppsParentItem.hidden = YES;
+    [menu addItem:self.ignoredAppsParentItem];
+
     self.sysAudioGuardItem = [[NSMenuItem alloc] initWithTitle:@"Suppress Wake During System Audio" action:@selector(onToggleSysAudioGuard:) keyEquivalent:@""];
     self.sysAudioGuardItem.target = self;
     [menu addItem:self.sysAudioGuardItem];
@@ -386,7 +407,7 @@ static OSStatus hotKeyHandler(EventHandlerCallRef nextHandler, EventRef theEvent
     self.statusItem.button.target = self;
     self.statusItem.button.action = @selector(onStatusItemClicked:);
     [self.statusItem.button sendActionOn:(NSEventMaskLeftMouseUp | NSEventMaskRightMouseUp)];
-    self.statusItem.button.toolTip = @"Skygate — Left-click for menu, Right-click or Option-click to Pause/Resume";
+    self.statusItem.button.toolTip = @"Skygate - Left-click for menu, Right-click or Option-click to Pause/Resume";
     [self syncMenuState];
 }
 
@@ -424,6 +445,31 @@ static OSStatus hotKeyHandler(EventHandlerCallRef nextHandler, EventRef theEvent
     }
 }
 
+- (void)rebuildIgnoredAppsMenu {
+    [self.ignoredAppsMenu removeAllItems];
+    NSArray<NSString *> *ignored = [SGPreferences shared].ignoredMicGuardApps;
+    self.ignoredAppsParentItem.hidden = (ignored.count == 0);
+    if (ignored.count == 0) return;
+
+    NSMenuItem *hdr = [[NSMenuItem alloc] initWithTitle:@"Click an app to re-enable mic guard:" action:nil keyEquivalent:@""];
+    hdr.enabled = NO;
+    [self.ignoredAppsMenu addItem:hdr];
+    [self.ignoredAppsMenu addItem:[NSMenuItem separatorItem]];
+
+    for (NSString *appName in ignored) {
+        NSMenuItem *it = [[NSMenuItem alloc] initWithTitle:appName action:@selector(onRemoveIgnoredMicGuardApp:) keyEquivalent:@""];
+        it.target = self;
+        it.representedObject = appName;
+        it.state = NSControlStateValueOn;
+        [self.ignoredAppsMenu addItem:it];
+    }
+
+    [self.ignoredAppsMenu addItem:[NSMenuItem separatorItem]];
+    NSMenuItem *clearAll = [[NSMenuItem alloc] initWithTitle:@"Clear All Allowed Apps" action:@selector(onClearIgnoredMicGuardApps:) keyEquivalent:@""];
+    clearAll.target = self;
+    [self.ignoredAppsMenu addItem:clearAll];
+}
+
 - (NSImage *)menuBarSymbolNamed:(NSString *)symbolName {
     NSImageSymbolConfiguration *cfg = [NSImageSymbolConfiguration configurationWithPointSize:14.0 weight:NSFontWeightMedium];
     NSImage *img = [NSImage imageWithSystemSymbolName:symbolName accessibilityDescription:@"Skygate"];
@@ -443,30 +489,50 @@ static OSStatus hotKeyHandler(EventHandlerCallRef nextHandler, EventRef theEvent
         case SGStatePaused:
             btn.image = [self menuBarSymbolNamed:@"pause.circle"];
             btn.title = compact ? @"" : @" Paused";
+            btn.toolTip = @"Skygate Paused - Left-click for menu, Right-click or Option-click to Resume";
             self.stateLineItem.title = @"State: Paused (Mic closed)";
             break;
         case SGStateIdleArmed: {
             SGPreferences *p = [SGPreferences shared];
-            btn.image = [self menuBarSymbolNamed:@"waveform"];
-            btn.title = compact ? @"" : @" Skygate";
-            self.stateLineItem.title = (p.wakeMode == SGWakeModeWakeWord)
-                ? [NSString stringWithFormat:@"State: Armed — Wake Word \"%@\" ($0 burn)", p.wakeWordPhrase]
-                : @"State: Armed — Any Speech (Local VAD, $0 burn)";
+            SGAudioEngine *ae = self.controller.audioEngine;
+            BOOL axOk = [self.controller isAccessibilityTrusted];
+            if (!axOk) {
+                btn.image = [self menuBarSymbolNamed:@"exclamationmark.triangle"];
+                btn.title = compact ? @"" : @" Setup";
+                btn.toolTip = @"Skygate needs Accessibility permission - Left-click to grant";
+                self.stateLineItem.title = @"State: Needs Accessibility Permission";
+            } else if (ae.isWakeSuppressed) {
+                NSString *why = ae.suppressionReason.length > 0 ? ae.suppressionReason : @"Wake suppressed";
+                btn.image = [self menuBarSymbolNamed:@"waveform.slash"];
+                btn.title = compact ? @"" : @" Guarded";
+                btn.toolTip = [NSString stringWithFormat:@"Skygate Guarded: %@ - Left-click for menu, Right-click to Pause", why];
+                self.stateLineItem.title = [NSString stringWithFormat:@"State: Guarded (%@)", why];
+            } else {
+                btn.image = [self menuBarSymbolNamed:@"waveform"];
+                btn.title = compact ? @"" : @" Skygate";
+                btn.toolTip = @"Skygate Armed ($0 idle) - Left-click for menu, Right-click or Option-click to Pause";
+                self.stateLineItem.title = (p.wakeMode == SGWakeModeWakeWord)
+                    ? [NSString stringWithFormat:@"State: Armed - Wake Word \"%@\" ($0 burn)", p.wakeWordPhrase]
+                    : @"State: Armed - Any Speech (Local VAD, $0 burn)";
+            }
             break;
         }
         case SGStateWaking:
             btn.image = [self menuBarSymbolNamed:@"mic.fill"];
             btn.title = compact ? @"" : @" Waking…";
+            btn.toolTip = @"Skygate Waking OpenAI Skydive";
             self.stateLineItem.title = @"State: Waking Skydive + Pre-Roll";
             break;
         case SGStateLiveListening:
             btn.image = [self menuBarSymbolNamed:@"waveform.circle.fill"];
             btn.title = compact ? @"" : @" Live";
+            btn.toolTip = @"OpenAI Skydive Live (Listening)";
             self.stateLineItem.title = @"State: Skydive Live (Listening)";
             break;
         case SGStateLiveWorking:
             btn.image = [self menuBarSymbolNamed:@"gearshape.fill"];
             btn.title = compact ? @"" : @" Working";
+            btn.toolTip = @"OpenAI Skydive Executing Task";
             self.stateLineItem.title = @"State: Skydive Executing Task";
             break;
         case SGStateAutoStopCountdown:
@@ -474,7 +540,8 @@ static OSStatus hotKeyHandler(EventHandlerCallRef nextHandler, EventRef theEvent
             btn.title = compact
                 ? [NSString stringWithFormat:@" %.0f", ceil(countdown)]
                 : [NSString stringWithFormat:@" Stop %.0fs", ceil(countdown)];
-            self.stateLineItem.title = [NSString stringWithFormat:@"State: Done — Auto-Stopping in %.1fs (speak to cancel)", countdown];
+            btn.toolTip = @"Skygate Auto-Stopping Skydive (speak to cancel)";
+            self.stateLineItem.title = [NSString stringWithFormat:@"State: Done - Auto-Stopping in %.1fs (speak to cancel)", countdown];
             break;
     }
 }
@@ -482,6 +549,7 @@ static OSStatus hotKeyHandler(EventHandlerCallRef nextHandler, EventRef theEvent
 - (void)syncMenuState {
     SGPreferences *p = [SGPreferences shared];
     [self rebuildMicMenu];
+    [self rebuildIgnoredAppsMenu];
 
     self.pauseItem.title = (self.controller.state == SGStatePaused)
         ? @"Resume Skygate  (⌃⌥⇧G · Right-Click)"
@@ -541,17 +609,31 @@ static OSStatus hotKeyHandler(EventHandlerCallRef nextHandler, EventRef theEvent
     SGAudioEngine *ae = self.controller.audioEngine;
     SGPreferences *p = [SGPreferences shared];
 
+    if (self.controller.state == SGStateIdleArmed) {
+        [self updateStatusBarTitleForState:SGStateIdleArmed countdown:0];
+    }
+
     if (ae.isCapturing) {
-        if (ae.isWakeSuppressed && ae.suppressionReason.length > 0) {
-            self.meterLineItem.title = [NSString stringWithFormat:@"Guarded: %@", ae.suppressionReason];
-        } else {
-            NSString *tag = ae.isSpeechActive ? @" [SPEECH]" : @"";
-            NSString *modePrefix = (p.preferredMicName.length == 0) ? @"Auto" : @"Pinned";
-            self.meterLineItem.title = [NSString stringWithFormat:@"Mic (%@: %@): %.1f dBFS | Floor %.1f%@",
-                                        modePrefix, ae.activeMicName, ae.lastRmsDb, ae.noiseFloorDb, tag];
+        NSString *tag = @"";
+        if (ae.isWakeSuppressed) {
+            tag = @" [GUARDED]";
+        } else if (ae.isSpeechActive) {
+            tag = @" [SPEECH]";
         }
+        NSString *modePrefix = (p.preferredMicName.length == 0) ? @"Auto" : @"Pinned";
+        self.meterLineItem.title = [NSString stringWithFormat:@"Mic (%@: %@): %.1f dBFS | Floor %.1f%@",
+                                    modePrefix, ae.activeMicName, ae.lastRmsDb, ae.noiseFloorDb, tag];
     } else {
         self.meterLineItem.title = @"Mic: Closed (Paused)";
+    }
+
+    if (self.controller.state == SGStateIdleArmed && ae.isWakeSuppressed && ae.suppressionAppName.length > 0) {
+        self.allowGuardedAppItem.hidden = NO;
+        self.allowGuardedAppItem.title = [NSString stringWithFormat:@"Allow Wake While %@ Uses Mic", ae.suppressionAppName];
+        self.allowGuardedAppItem.representedObject = ae.suppressionAppName;
+    } else {
+        self.allowGuardedAppItem.hidden = YES;
+        self.allowGuardedAppItem.representedObject = nil;
     }
 
     self.statsLineItem.title = [NSString stringWithFormat:@"Saved: ~%@ (%ld auto-stops) | Active: %@",
@@ -572,9 +654,126 @@ static OSStatus hotKeyHandler(EventHandlerCallRef nextHandler, EventRef theEvent
     self.preRollStatusItem.enabled = !bhOk;
 
     BOOL skyOk = [self.controller isSkydiveRunning];
-    self.skydiveStatusItem.title = skyOk
-        ? @"✓ OpenAI Skydive Detected"
-        : @"○ OpenAI Skydive Not Running";
+    BOOL skyInstalled = [self.controller isSkydiveInstalled];
+    if (skyOk) {
+        self.skydiveStatusItem.title = @"✓ OpenAI Skydive Running";
+        self.skydiveStatusItem.enabled = NO;
+    } else if (skyInstalled) {
+        self.skydiveStatusItem.title = @"○ Launch OpenAI Skydive (or auto-launches on wake)";
+        self.skydiveStatusItem.enabled = YES;
+    } else {
+        self.skydiveStatusItem.title = @"⚠️ OpenAI Skydive Not Found";
+        self.skydiveStatusItem.enabled = NO;
+    }
+
+    // Auto-dismiss an open blocker toast once that condition clears
+    if (self.statusToast.isVisible) {
+        NSString *tag = self.statusToast.activeTag;
+        if (([tag isEqualToString:@"mic-guard"] && !ae.isWakeSuppressed) ||
+            ([tag isEqualToString:@"ax"] && axOk) ||
+            ([tag isEqualToString:@"skydive-closed"] && skyOk)) {
+            [self.statusToast dismiss];
+        }
+    }
+}
+
+- (void)showBlockerHeadsUpIncludeClosedSkydive:(BOOL)includeClosedSkydive {
+    if (self.controller.state != SGStateIdleArmed) return;
+    SGAudioEngine *ae = self.controller.audioEngine;
+    [ae refreshSuppressionStateNow];
+    [self refreshLiveReadouts];
+
+    __weak typeof(self) weakSelf = self;
+    if (![self.controller isAccessibilityTrusted]) {
+        [self.statusToast showAnchoredToStatusButton:self.statusItem.button
+                                                 tag:@"ax"
+                                          symbolName:@"exclamationmark.triangle.fill"
+                                                tint:[NSColor systemOrangeColor]
+                                               title:@"Accessibility Permission Needed"
+                                            subtitle:@"Enable Skygate so it can wake & stop Skydive."
+                                         actionTitle:@"Grant Access"
+                                            duration:6.0
+                                            onAction:^{
+            [weakSelf onRequestAccessibility:nil];
+        }];
+        return;
+    }
+
+    if (ae.isWakeSuppressed) {
+        NSString *app = ae.suppressionAppName;
+        if (app.length > 0) {
+            NSString *btnTitle = (app.length <= 12)
+                ? [NSString stringWithFormat:@"Allow %@", app]
+                : @"Allow App";
+            [self.statusToast showAnchoredToStatusButton:self.statusItem.button
+                                                     tag:@"mic-guard"
+                                              symbolName:@"waveform.slash"
+                                                    tint:[NSColor systemOrangeColor]
+                                                   title:[NSString stringWithFormat:@"Guarded by %@", app]
+                                                subtitle:[NSString stringWithFormat:@"%@ has the mic open, so wake is paused.", app]
+                                             actionTitle:btnTitle
+                                                duration:5.5
+                                                onAction:^{
+                [weakSelf allowMicGuardAppNamed:app];
+            }];
+        } else {
+            NSString *why = ae.suppressionReason.length > 0 ? ae.suppressionReason : @"Voice wake is currently suppressed.";
+            [self.statusToast showAnchoredToStatusButton:self.statusItem.button
+                                                     tag:@"mic-guard"
+                                              symbolName:@"waveform.slash"
+                                                    tint:[NSColor systemOrangeColor]
+                                                   title:@"Skygate Guarded"
+                                                subtitle:why
+                                             actionTitle:nil
+                                                duration:4.5
+                                                onAction:nil];
+        }
+        return;
+    }
+
+    if (![self.controller isSkydiveInstalled]) {
+        [self.statusToast showAnchoredToStatusButton:self.statusItem.button
+                                                 tag:@"skydive-missing"
+                                          symbolName:@"exclamationmark.triangle.fill"
+                                                tint:[NSColor systemOrangeColor]
+                                               title:@"OpenAI Skydive Not Found"
+                                            subtitle:@"Install Skydive so Skygate can wake it."
+                                         actionTitle:nil
+                                            duration:5.0
+                                            onAction:nil];
+        return;
+    }
+
+    if (includeClosedSkydive && ![self.controller isSkydiveRunning]) {
+        [self.statusToast showAnchoredToStatusButton:self.statusItem.button
+                                                 tag:@"skydive-closed"
+                                          symbolName:@"arrow.up.forward.app"
+                                                tint:[NSColor systemBlueColor]
+                                               title:@"Skydive Is Closed"
+                                            subtitle:@"Auto-launches on speech, or open it now."
+                                         actionTitle:@"Launch"
+                                            duration:4.5
+                                            onAction:^{
+            [weakSelf onLaunchSkydive:nil];
+        }];
+    }
+}
+
+- (void)allowMicGuardAppNamed:(NSString *)appName {
+    if (appName.length == 0) return;
+    [[SGPreferences shared] addIgnoredMicGuardApp:appName];
+    [self appendLog:[NSString stringWithFormat:@"Added '%@' to mic-guard allowlist", appName]];
+    [self.controller.audioEngine refreshSuppressionStateNow];
+    [self syncMenuState];
+    [self.statusToast showAnchoredToStatusButton:self.statusItem.button
+                                             tag:@"info"
+                                      symbolName:@"checkmark.circle.fill"
+                                            tint:[NSColor systemGreenColor]
+                                           title:[NSString stringWithFormat:@"Allowed %@", appName]
+                                        subtitle:@"Skygate is now armed while this app runs."
+                                     actionTitle:nil
+                                        duration:2.6
+                                        onAction:nil];
 }
 
 - (void)menuWillOpen:(NSMenu *)menu {
@@ -639,8 +838,49 @@ static OSStatus hotKeyHandler(EventHandlerCallRef nextHandler, EventRef theEvent
 
 - (void)onTogglePause:(id)sender {
     (void)sender;
-    [self.controller setPaused:(self.controller.state != SGStatePaused)];
+    BOOL willResume = (self.controller.state == SGStatePaused);
+    if (!willResume) {
+        [self.statusToast dismiss];
+    }
+    [self.controller setPaused:!willResume];
     [self syncMenuState];
+    if (willResume) {
+        __weak typeof(self) weakSelf = self;
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(250 * NSEC_PER_MSEC)), dispatch_get_main_queue(), ^{
+            [weakSelf showBlockerHeadsUpIncludeClosedSkydive:YES];
+        });
+    }
+}
+
+- (void)onAllowGuardedApp:(NSMenuItem *)sender {
+    NSString *appName = (NSString *)sender.representedObject;
+    [self allowMicGuardAppNamed:appName];
+}
+
+- (void)onRemoveIgnoredMicGuardApp:(NSMenuItem *)sender {
+    NSString *appName = (NSString *)sender.representedObject;
+    if (appName.length == 0) return;
+    [[SGPreferences shared] removeIgnoredMicGuardApp:appName];
+    [self appendLog:[NSString stringWithFormat:@"Removed '%@' from mic-guard allowlist", appName]];
+    [self.controller.audioEngine refreshSuppressionStateNow];
+    [self syncMenuState];
+}
+
+- (void)onClearIgnoredMicGuardApps:(id)sender {
+    (void)sender;
+    [SGPreferences shared].ignoredMicGuardApps = @[];
+    [self appendLog:@"Cleared mic-guard allowlist"];
+    [self.controller.audioEngine refreshSuppressionStateNow];
+    [self syncMenuState];
+}
+
+- (void)onLaunchSkydive:(id)sender {
+    (void)sender;
+    [self.controller launchSkydiveApp];
+    __weak typeof(self) weakSelf = self;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(800 * NSEC_PER_MSEC)), dispatch_get_main_queue(), ^{
+        [weakSelf refreshLiveReadouts];
+    });
 }
 
 - (void)onSelectMic:(NSMenuItem *)sender {

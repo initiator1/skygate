@@ -22,6 +22,7 @@ static NSString *const kPrefAllowEscFallback      = @"allowEscFallback";
 static NSString *const kPrefAudioChimesEnabled    = @"audioChimesEnabled";
 static NSString *const kPrefCompactMenuBar        = @"compactMenuBar";
 static NSString *const kPrefReplaySettleDelayMs   = @"replaySettleDelayMs";
+static NSString *const kPrefIgnoredMicGuardApps   = @"ignoredMicGuardApps";
 static NSString *const kPrefLifetimeActiveSec     = @"lifetimeActiveSeconds";
 static NSString *const kPrefLifetimeAutoStops     = @"lifetimeAutoStops";
 static NSString *const kPrefLifetimeSavedSec      = @"lifetimeEstimatedSavedSeconds";
@@ -62,6 +63,7 @@ static NSString *const kPrefLifetimeSavedSec      = @"lifetimeEstimatedSavedSeco
             kPrefAudioChimesEnabled: @NO,
             kPrefCompactMenuBar: @NO,
             kPrefReplaySettleDelayMs: @(120),
+            kPrefIgnoredMicGuardApps: @[],
             kPrefLifetimeActiveSec: @(0.0),
             kPrefLifetimeAutoStops: @(0),
             kPrefLifetimeSavedSec: @(0.0)
@@ -220,6 +222,50 @@ static NSString *const kPrefLifetimeSavedSec      = @"lifetimeEstimatedSavedSeco
 
 - (int)replaySettleDelayMs { return (int)[self.ud integerForKey:kPrefReplaySettleDelayMs]; }
 - (void)setReplaySettleDelayMs:(int)v { [self.ud setInteger:v forKey:kPrefReplaySettleDelayMs]; }
+
+- (NSArray<NSString *> *)ignoredMicGuardApps {
+    NSArray *raw = [self.ud arrayForKey:kPrefIgnoredMicGuardApps];
+    NSMutableArray<NSString *> *out = [NSMutableArray array];
+    for (id item in raw) {
+        if ([item isKindOfClass:[NSString class]]) {
+            NSString *trimmed = [(NSString *)item stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+            if (trimmed.length > 0) [out addObject:trimmed];
+        }
+    }
+    return [out copy];
+}
+
+- (void)setIgnoredMicGuardApps:(NSArray<NSString *> *)apps {
+    [self.ud setObject:(apps ?: @[]) forKey:kPrefIgnoredMicGuardApps];
+}
+
+- (BOOL)isMicGuardAppIgnored:(NSString *)appName {
+    if (appName.length == 0) return NO;
+    for (NSString *entry in self.ignoredMicGuardApps) {
+        if ([entry caseInsensitiveCompare:appName] == NSOrderedSame) return YES;
+    }
+    return NO;
+}
+
+- (void)addIgnoredMicGuardApp:(NSString *)appName {
+    NSString *trimmed = [(appName ?: @"") stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    if (trimmed.length == 0 || [self isMicGuardAppIgnored:trimmed]) return;
+    NSMutableArray<NSString *> *next = [self.ignoredMicGuardApps mutableCopy];
+    [next addObject:trimmed];
+    [next sortUsingSelector:@selector(localizedCaseInsensitiveCompare:)];
+    self.ignoredMicGuardApps = next;
+}
+
+- (void)removeIgnoredMicGuardApp:(NSString *)appName {
+    if (appName.length == 0) return;
+    NSMutableArray<NSString *> *next = [NSMutableArray array];
+    for (NSString *entry in self.ignoredMicGuardApps) {
+        if ([entry caseInsensitiveCompare:appName] != NSOrderedSame) {
+            [next addObject:entry];
+        }
+    }
+    self.ignoredMicGuardApps = next;
+}
 
 - (double)lifetimeActiveSeconds { return [self.ud doubleForKey:kPrefLifetimeActiveSec]; }
 - (void)setLifetimeActiveSeconds:(double)v { [self.ud setDouble:v forKey:kPrefLifetimeActiveSec]; }

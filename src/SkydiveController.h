@@ -34,6 +34,8 @@ typedef NS_ENUM(NSInteger, SGState) {
 
 - (BOOL)isAccessibilityTrusted;
 - (BOOL)isSkydiveRunning;
+- (BOOL)isSkydiveInstalled;
+- (BOOL)launchSkydiveApp;
 - (BOOL)isSkydiveLiveViaAX;
 - (BOOL)isSkydiveStandbyViaAX;
 - (NSString *)dumpSkydiveAXTree;

@@ -413,6 +413,7 @@ static BOOL caSelectDefaultInput(AudioDeviceID dev) {
     NSTimeInterval _suppressCooldownUntil;
 }
 @property (nonatomic, copy, readwrite) NSString *suppressionReason;
+@property (nonatomic, copy, readwrite) NSString *suppressionAppName;
 @property (nonatomic, copy, readwrite) NSString *activeMicName;
 @property (nonatomic, assign, readwrite) BOOL isWakeSuppressed;
 @end
@@ -430,6 +431,7 @@ static BOOL caSelectDefaultInput(AudioDeviceID dev) {
         atomic_store(&_state->lastRmsDb, -90.0f);
         _activeMicName = @"";
         _suppressionReason = @"";
+        _suppressionAppName = @"";
 
         NSString *dir = [NSHomeDirectory() stringByAppendingPathComponent:@"Library/Application Support/Skygate"];
         [[NSFileManager defaultManager] createDirectoryAtPath:dir withIntermediateDirectories:YES attributes:nil error:NULL];
@@ -687,6 +689,11 @@ static BOOL caSelectDefaultInput(AudioDeviceID dev) {
     [self startLocalCapture];
 }
 
+- (void)refreshSuppressionStateNow {
+    _suppressCooldownUntil = 0;
+    [self pollAudioEvents];
+}
+
 - (void)pollAudioEvents {
     SGPreferences *prefs = [SGPreferences shared];
     NSTimeInterval now = NSProcessInfo.processInfo.systemUptime;
@@ -706,6 +713,7 @@ static BOOL caSelectDefaultInput(AudioDeviceID dev) {
     // Universal Call & Dictation Coexistence Guard
     BOOL suppress = NO;
     NSString *reason = @"";
+    NSString *blockingApp = @"";
 
     if (self.calibrationSuppressionActive) {
         suppress = YES;
@@ -724,6 +732,7 @@ static BOOL caSelectDefaultInput(AudioDeviceID dev) {
         if (otherMicApp.length > 0) {
             _suppressCooldownUntil = now + 1.5;
             suppress = YES;
+            blockingApp = otherMicApp;
             reason = [NSString stringWithFormat:@"Mic in use by %@", otherMicApp];
         }
     }
@@ -742,6 +751,7 @@ static BOOL caSelectDefaultInput(AudioDeviceID dev) {
 
     self.isWakeSuppressed = suppress;
     self.suppressionReason = reason;
+    self.suppressionAppName = blockingApp;
     atomic_store_explicit(&_state->suppressWake, suppress, memory_order_relaxed);
 
     BOOL speech = atomic_load_explicit(&_state->speechActiveAtomic, memory_order_acquire);
@@ -871,6 +881,7 @@ static BOOL caSelectDefaultInput(AudioDeviceID dev) {
 
 - (NSString *)otherAppCapturingMicName {
     pid_t me = getpid();
+    SGPreferences *prefs = [SGPreferences shared];
     for (NSNumber *n in caObjects(kAudioObjectSystemObject, kAudioHardwarePropertyProcessObjectList, kAudioObjectPropertyScopeGlobal)) {
         AudioObjectID obj = n.unsignedIntValue;
         pid_t pid = (pid_t)caNumber(obj, kAudioProcessPropertyPID);
@@ -888,7 +899,12 @@ static BOOL caSelectDefaultInput(AudioDeviceID dev) {
             [base isEqualToString:@"ScarlettRoute"]) {
             continue;
         }
-        return base;
+        NSRunningApplication *app = [NSRunningApplication runningApplicationWithProcessIdentifier:pid];
+        NSString *displayName = (app.localizedName.length > 0) ? app.localizedName : base;
+        if ([prefs isMicGuardAppIgnored:base] || [prefs isMicGuardAppIgnored:displayName]) {
+            continue;
+        }
+        return displayName;
     }
     return nil;
 }

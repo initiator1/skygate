@@ -23,6 +23,7 @@ typedef NS_ENUM(NSInteger, SGOutputMode) {
 @property (nonatomic, readonly) BOOL isSpeechActive;
 @property (nonatomic, readonly) BOOL isWakeSuppressed;
 @property (nonatomic, readonly, copy) NSString *suppressionReason;
+@property (nonatomic, readonly, copy) NSString *suppressionAppName;
 @property (nonatomic, readonly, copy) NSString *activeMicName;
 @property (nonatomic, readonly) SGOutputMode outputMode;
 @property (nonatomic, assign) BOOL calibrationSuppressionActive;
@@ -33,6 +34,7 @@ typedef NS_ENUM(NSInteger, SGOutputMode) {
 - (BOOL)isBlackHoleInstalled;
 - (NSArray<NSString *> *)availableInputDeviceNames;
 - (void)reloadPreferences;
+- (void)refreshSuppressionStateNow;
 
 - (BOOL)startLocalCapture;
 - (void)stopLocalCapture;

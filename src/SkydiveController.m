@@ -60,6 +60,38 @@ static NSTimeInterval sgNow(void) {
 - (BOOL)isAccessibilityTrusted { return AXIsProcessTrusted(); }
 - (BOOL)isSkydiveRunning { return [self findSkydivePid] > 0; }
 
+- (NSURL *)skydiveAppURL {
+    NSFileManager *fm = [NSFileManager defaultManager];
+    NSArray<NSString *> *candidates = @[
+        [NSHomeDirectory() stringByAppendingPathComponent:@".codex/skydive/Skydive.app"],
+        @"/Applications/Skydive.app",
+        [NSHomeDirectory() stringByAppendingPathComponent:@"Applications/Skydive.app"]
+    ];
+    for (NSString *path in candidates) {
+        if ([fm fileExistsAtPath:path]) {
+            return [NSURL fileURLWithPath:path];
+        }
+    }
+    return [NSWorkspace.sharedWorkspace URLForApplicationWithBundleIdentifier:kSkydiveBundleID];
+}
+
+- (BOOL)isSkydiveInstalled {
+    return [self isSkydiveRunning] || ([self skydiveAppURL] != nil);
+}
+
+- (BOOL)launchSkydiveApp {
+    NSURL *url = [self skydiveAppURL];
+    if (!url) {
+        [self logMsg:@"Could not launch OpenAI Skydive: app not found"];
+        return NO;
+    }
+    [NSWorkspace.sharedWorkspace openApplicationAtURL:url
+                                        configuration:[NSWorkspaceOpenConfiguration configuration]
+                                    completionHandler:nil];
+    [self logMsg:[NSString stringWithFormat:@"Launched OpenAI Skydive (%@)", url.path]];
+    return YES;
+}
+
 - (void)logMsg:(NSString *)msg {
     NSLog(@"[Skygate] %@", msg);
     [self.delegate controllerDidLog:msg];
@@ -516,12 +548,7 @@ static NSTimeInterval sgNow(void) {
     SGPreferences *prefs = [SGPreferences shared];
     _skydivePid = [self findSkydivePid];
     if (_skydivePid <= 0) {
-        NSURL *url = [NSURL fileURLWithPath:[NSHomeDirectory() stringByAppendingPathComponent:@".codex/skydive/Skydive.app"]];
-        if ([[NSFileManager defaultManager] fileExistsAtPath:url.path]) {
-            [NSWorkspace.sharedWorkspace openApplicationAtURL:url
-                                                configuration:[NSWorkspaceOpenConfiguration configuration]
-                                            completionHandler:nil];
-        }
+        [self launchSkydiveApp];
     }
 
     [_audio armBlackHoleRoute];
